@@ -11,6 +11,11 @@ from imagedesk.ui.components.status_indicator import StatusIndicator
 from imagedesk.ui.styles.theme import SPACING
 
 
+class IntervalSpinBox(QSpinBox):
+    def wheelEvent(self, event) -> None:
+        event.ignore()
+
+
 class WallpaperPage(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -31,10 +36,13 @@ class WallpaperPage(QWidget):
         fields = QGridLayout()
         fields.setHorizontalSpacing(12)
         fields.setVerticalSpacing(8)
-        self.interval_spin = QSpinBox()
+        self.interval_spin = IntervalSpinBox()
         self.interval_spin.setRange(MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES)
         self.interval_spin.setAccessibleName("Change interval")
-        self.interval_spin.setSuffix(" minutes")
+        interval_input = QHBoxLayout()
+        interval_input.setSpacing(SPACING["xs"])
+        interval_input.addWidget(self.interval_spin)
+        interval_input.addWidget(QLabel("minutes"))
         self.apply_interval_button = QPushButton("Apply interval")
         self.apply_interval_button.setAccessibleName("Apply interval to running rotation")
         self.apply_interval_button.setEnabled(False)
@@ -46,7 +54,7 @@ class WallpaperPage(QWidget):
         self.start_mode_combo.addItem("Change immediately, then wait", True)
         self.start_mode_combo.addItem("Wait for the first interval", False)
         fields.addWidget(QLabel("Change interval"), 0, 0)
-        fields.addWidget(self.interval_spin, 0, 1)
+        fields.addLayout(interval_input, 0, 1)
         interval_actions = QHBoxLayout()
         interval_actions.setSpacing(SPACING["sm"])
         interval_actions.addWidget(self.cancel_interval_button)

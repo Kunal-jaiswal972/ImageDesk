@@ -13,6 +13,7 @@ from imagedesk.core.conversion.converter.manifest import (
 )
 from imagedesk.core.models.conversion import ConversionResult
 from imagedesk.services.imagemagick import build_convert_command, run_image_command
+from imagedesk.services.logging import log_error, log_exception
 
 ProgressCallback = Callable[[int, int, str, int, int], None]
 
@@ -43,6 +44,7 @@ def convert_batch(
     try:
         output.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
+        log_exception(f"Could not create conversion output folder {output}", exc)
         return ConversionResult(discovered, 0, 0, str(output), error=str(exc))
 
     if not images:
@@ -65,6 +67,7 @@ def convert_batch(
     try:
         staging = Path(tempfile.mkdtemp(prefix=".imgdesk-stage-", dir=output))
     except OSError as exc:
+        log_exception(f"Could not create conversion staging folder in {output}", exc)
         return ConversionResult(discovered, 0, 0, str(output), error=f"Could not create a temporary conversion folder: {exc}")
     try:
         success_count = 0
@@ -90,6 +93,7 @@ def convert_batch(
                 failed_count += 1
                 detail = error or f"ImageMagick exited with status {return_code}"
                 failures.append((str(image), detail))
+                log_error(f"ImageMagick conversion failed for {image}", detail)
 
             if progress:
                 progress(index, discovered, str(image), success_count, failed_count)
@@ -106,6 +110,7 @@ def convert_batch(
         )
         return ConversionResult(discovered, success_count, failed_count, str(output), failures)
     except Exception as exc:
+        log_exception(f"Could not commit conversion batch to {output}", exc)
         return ConversionResult(
             discovered,
             0,

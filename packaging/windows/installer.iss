@@ -35,6 +35,9 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 Source: "..\..\dist\ImageDesk\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[UninstallDelete]
+Type: filesandordirs; Name: "{userappdata}\ImageDesk"
+
 [Icons]
 Name: "{autoprograms}\ImageDesk"; Filename: "{app}\{#AppExeName}"
 Name: "{autodesktop}\ImageDesk"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon

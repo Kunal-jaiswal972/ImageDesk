@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from imagedesk.core.conversion.naming import sequential_output_names
+from imagedesk.services.logging import log_exception
 
 MANIFEST_NAME = ".imagedesk-manifest.json"
 
@@ -15,7 +16,10 @@ def read_manifest(output_dir: str | Path) -> set[str]:
     path = Path(output_dir) / MANIFEST_NAME
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, TypeError):
+    except FileNotFoundError:
+        return set()
+    except (OSError, json.JSONDecodeError, TypeError) as exc:
+        log_exception(f"Could not read ImageDesk output manifest {path}", exc)
         return set()
     names = payload.get("generated_files", []) if isinstance(payload, dict) else []
     if not isinstance(names, list):
@@ -44,7 +48,8 @@ def read_manifest(output_dir: str | Path) -> set[str]:
             with image.open("rb") as stream:
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(chunk)
-        except OSError:
+        except OSError as exc:
+            log_exception(f"Could not verify ImageDesk output file {image}", exc)
             continue
         if digest.hexdigest() == expected:
             owned.add(name)
@@ -119,7 +124,8 @@ def _commit_batch(
             installed_new.append(name)
 
         _write_manifest(output, generated_names, source)
-    except Exception:
+    except Exception as exc:
+        log_exception(f"Could not commit ImageDesk output batch in {output}", exc)
         for name in installed_new:
             try:
                 (output / name).unlink(missing_ok=True)

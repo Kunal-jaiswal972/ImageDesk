@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
 
 from imagedesk.core.models.settings import AppConfig
 from imagedesk.services import startup
+from imagedesk.services.uninstall import installed_uninstaller_path
+from imagedesk.services.logging import log_exception
 from imagedesk.ui.main_window.activity import ActivityMixin
 from imagedesk.ui.main_window.conversion import (
     ConversionResultsMixin,
@@ -182,6 +184,7 @@ class MainWindow(
             "settings_folder_button": (self.settings_page, "settings_folder_button"),
             "logs_folder_button": (self.settings_page, "logs_folder_button"),
             "reset_preferences_button": (self.settings_page, "reset_preferences_button"),
+            "uninstall_button": (self.settings_page, "uninstall_button"),
             "settings_version_label": (self.settings_page, "version_label"),
             "magick_status_label": (self.settings_page, "magick_status_label"),
             "magick_status_indicator": (self.settings_page, "magick_status_indicator"),
@@ -229,6 +232,8 @@ class MainWindow(
         self.settings_folder_button.clicked.connect(self._open_settings_folder)
         self.logs_folder_button.clicked.connect(self._open_logs_folder)
         self.reset_preferences_button.clicked.connect(self._reset_preferences)
+        self.uninstall_button.clicked.connect(self._uninstall_application)
+        self.uninstall_button.setVisible(installed_uninstaller_path() is not None)
         self.launch_startup_checkbox.toggled.connect(self._on_startup_setting_changed)
         for checkbox in (
             self.minimize_to_tray_checkbox, self.close_to_tray_checkbox,
@@ -350,6 +355,7 @@ class MainWindow(
         self.tray_controller.change_wallpaper_requested.connect(self.change_wallpaper_now)
         self.tray_controller.toggle_rotation_requested.connect(self._tray_toggle_rotation)
         self.tray_controller.exit_requested.connect(self.exit_app)
+        self.tray_controller.message_clicked.connect(self.show_window)
         if self.tray:
             self.tray.setVisible(self.config.show_tray_icon)
 
@@ -377,6 +383,7 @@ class MainWindow(
             if old_value != enabled:
                 self._save_widget_settings()
         except startup.StartupRegistrationError as exc:
+            log_exception("Could not inspect or reconcile startup registration", exc)
             self.launch_startup_checkbox.setEnabled(startup.is_startup_supported())
             self.launch_startup_status.setText(str(exc))
 
@@ -393,12 +400,14 @@ class MainWindow(
             self._save_widget_settings()
             self._refresh_startup_registration(reconcile=False)
         except startup.StartupRegistrationError as exc:
+            log_exception("Could not update startup registration", exc)
             try:
                 actual = startup.is_startup_enabled()
                 self.launch_startup_checkbox.blockSignals(True)
                 self.launch_startup_checkbox.setChecked(actual)
                 self.launch_startup_checkbox.blockSignals(False)
-            except startup.StartupRegistrationError:
+            except startup.StartupRegistrationError as restore_exc:
+                log_exception("Could not restore startup registration state", restore_exc)
                 self.launch_startup_checkbox.blockSignals(True)
                 self.launch_startup_checkbox.setChecked(previous)
                 self.launch_startup_checkbox.blockSignals(False)

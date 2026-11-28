@@ -26,6 +26,7 @@ class SystemTrayController(QObject):
     change_wallpaper_requested = Signal()
     toggle_rotation_requested = Signal()
     exit_requested = Signal()
+    message_clicked = Signal()
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
@@ -61,6 +62,7 @@ class SystemTrayController(QObject):
         menu.addAction(exit_action)
         self.icon.setContextMenu(menu)
         self.icon.activated.connect(self._on_activated)
+        self.icon.messageClicked.connect(self.message_clicked.emit)
         self.icon.show()
 
     def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:

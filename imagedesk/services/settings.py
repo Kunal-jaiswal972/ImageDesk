@@ -9,6 +9,7 @@ from typing import Any
 
 from imagedesk.core.models.settings import AppConfig
 from imagedesk.core.wallpaper.scheduler import clamp_interval
+from imagedesk.services.logging import log_exception, log_error
 
 
 CURRENT_SETTINGS_SCHEMA = 1
@@ -65,7 +66,8 @@ def _validated_config(raw: dict[str, Any]) -> AppConfig:
             elif name == "settings_schema_version":
                 if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= CURRENT_SETTINGS_SCHEMA:
                     config.settings_schema_version = value
-        except (TypeError, ValueError, OverflowError):
+        except (TypeError, ValueError, OverflowError) as exc:
+            log_exception(f"Ignoring invalid stored setting {name!r}", exc)
             continue
     config.settings_schema_version = CURRENT_SETTINGS_SCHEMA
     config.extra_settings = {
@@ -96,9 +98,15 @@ def load_config(path: Path | None = None) -> AppConfig:
     path = path or config_file_path()
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError, OSError, TypeError):
+    except FileNotFoundError:
         return AppConfig()
-    return _validated_config(migrate_settings(raw)) if isinstance(raw, dict) else AppConfig()
+    except (json.JSONDecodeError, OSError, TypeError) as exc:
+        log_exception(f"Could not load settings from {path}", exc)
+        return AppConfig()
+    if not isinstance(raw, dict):
+        log_error(f"Could not load settings from {path}", "The settings file did not contain a JSON object.")
+        return AppConfig()
+    return _validated_config(migrate_settings(raw))
 
 
 def save_config(config: AppConfig, path: Path | None = None) -> None:

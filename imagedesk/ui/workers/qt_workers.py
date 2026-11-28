@@ -10,6 +10,7 @@ from imagedesk.core.conversion.scanner import enumerate_images
 from imagedesk.core.models.conversion import ConversionResult
 from imagedesk.core.wallpaper.selector import choose_random_image, enumerate_wallpapers
 from imagedesk.services.imagemagick import find_magick, validate_magick
+from imagedesk.services.logging import log_error, log_exception
 from imagedesk.services.wallpaper.factory import create_wallpaper_service
 
 
@@ -37,6 +38,7 @@ class ScanWorker(QThread):
                 return
             previous, collisions = preflight_output(self.output_dir, len(images))
         except Exception as exc:
+            log_exception("Could not scan images or inspect the output folder", exc)
             self.completed.emit([], [], [], str(exc), False)
         else:
             self.completed.emit(images, previous, collisions, "", False)
@@ -94,12 +96,14 @@ class ImageMagickCheckWorker(QThread):
     def run(self) -> None:
         executable = find_magick(self.executable_hint)
         if not executable:
+            log_error("ImageMagick executable is unavailable", "No magick executable was found on PATH or at the configured path.")
             self.completed.emit(self.executable_hint, False, "", "")
             return
         valid, details = validate_magick(executable)
         if valid:
             self.completed.emit(self.executable_hint, True, details, "")
         else:
+            log_error(f"Could not verify ImageMagick at {executable}", details)
             self.completed.emit(self.executable_hint, False, "", details)
 
 
@@ -119,6 +123,7 @@ class WallpaperWorker(QThread):
                 raise RuntimeError(f"No supported images were found in: {self.folder}")
             create_wallpaper_service().set_wallpaper(selected)
         except Exception as exc:
+            log_exception("Could not apply wallpaper", exc)
             self.completed.emit("", str(exc))
         else:
             self.completed.emit(str(selected), "")

@@ -49,7 +49,7 @@ class SettingsPage(QWidget):
         self.startup_group = SectionCard("Startup behaviour")
         self.launch_startup_checkbox = self._check(
             "Launch ImageDesk when the operating system starts",
-            "Register ImageDesk to launch for this user when they sign in.",
+            "Register ImageDesk to launch for this user when they sign in. Enable Start minimized to the system tray for a one-time background-start notification.",
         )
         self.launch_startup_status = QLabel("Checking startup registration…")
         self.launch_startup_status.setProperty("secondary", True)
@@ -122,6 +122,12 @@ class SettingsPage(QWidget):
         self.logs_folder_button = QPushButton("Open logs folder")
         self.reset_preferences_button = QPushButton("Reset preferences")
         self.reset_preferences_button.setProperty("variant", "danger")
+        self.uninstall_button = QPushButton("Uninstall ImageDesk…")
+        self.uninstall_button.setProperty("variant", "danger")
+        self.uninstall_button.setToolTip(
+            "Remove the installed app, ImageDesk settings, history, and logs. "
+            "Converted images and wallpaper files are kept."
+        )
         self.version_label = QLabel(f"ImageDesk version: {__version__}")
         self.version_label.setProperty("secondary", True)
         action_row = QHBoxLayout()
@@ -132,6 +138,10 @@ class SettingsPage(QWidget):
         action_row.addWidget(self.version_label)
         action_row.addWidget(self.reset_preferences_button)
         self.data_group.addLayout(action_row)
+        uninstall_row = QHBoxLayout()
+        uninstall_row.addWidget(self.uninstall_button)
+        uninstall_row.addStretch(1)
+        self.data_group.addLayout(uninstall_row)
         layout.addWidget(self.data_group)
         layout.addStretch(1)
 

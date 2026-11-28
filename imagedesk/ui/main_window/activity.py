@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import json
-import logging
 from pathlib import Path
 
 from imagedesk import __version__
+from imagedesk.services.logging import log_exception, log_error
 
 
 class ActivityMixin:
@@ -18,7 +18,7 @@ class ActivityMixin:
             with self.activity_file.open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
         except OSError as exc:
-            logging.getLogger(__name__).warning("Could not write ImageDesk activity: %s", exc)
+            log_exception("Could not write ImageDesk activity history", exc)
         self.refresh_activity()
 
     def refresh_activity(self) -> None:
@@ -31,9 +31,12 @@ class ActivityMixin:
                 try:
                     records.append(json.loads(line))
                 except json.JSONDecodeError:
+                    log_error("Could not read an ImageDesk activity entry", "Invalid JSON in activity.jsonl.")
                     continue
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError as exc:
+            log_exception("Could not read ImageDesk activity history", exc)
         for item in reversed(records[-200:]):
             at = item.get("at", "Unknown time")
             if item.get("kind") == "conversion":
@@ -53,9 +56,17 @@ class ActivityMixin:
                 lines = [line.strip() for line in error_log.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
                 for line in lines[-12:]:
                     self.error_history.addItem(line[:500])
-            except OSError:
-                pass
-        self.log_path_label.setText(f"Activity: {self.activity_file}\nConversion error log: {error_log}")
+            except OSError as exc:
+                log_exception("Could not read the detailed conversion error log", exc)
+        application_log = self.config_path.parent / "imagedesk.log"
+        if application_log.is_file():
+            try:
+                lines = [line.strip() for line in application_log.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+                for line in lines[-12:]:
+                    self.error_history.addItem(line[:500])
+            except OSError as exc:
+                log_exception("Could not read the ImageDesk application log", exc)
+        self.log_path_label.setText(f"Activity: {self.activity_file}\nApplication log: {application_log}\nConversion error log: {error_log}")
         self.activity_magick_label.setText(f"ImageMagick status: {self.magick_status_label.text()}")
         self.version_label.setText(f"ImageDesk version: {__version__}")
         self.settings_version_label.setText(f"ImageDesk version: {__version__}")

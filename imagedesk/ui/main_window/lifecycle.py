@@ -8,6 +8,19 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 
 class LifecycleMixin:
+    def show_startup_notification(self) -> None:
+        if getattr(self, "_startup_notification_shown", False):
+            return
+        self._startup_notification_shown = True
+        if not self.tray or not self.tray.isVisible():
+            return
+        self.tray.showMessage(
+            "ImageDesk is running in the background",
+            "Click this notification to open ImageDesk.",
+            QSystemTrayIcon.MessageIcon.Information,
+            6000,
+        )
+
     def _tray_toggle_rotation(self) -> None:
         if self.rotation_paused or (self.config.rotation_enabled and not self.timer.isActive()):
             self.resume_rotation()

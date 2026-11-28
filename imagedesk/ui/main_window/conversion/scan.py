@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QMessageBox
 
+from imagedesk.services.logging import log_error
 from imagedesk.ui.workers.qt_workers import ConversionWorker
 
 
@@ -59,6 +60,7 @@ class ConversionScanMixin:
         output = pending.get('output')
         executable = pending.get('executable')
         if not isinstance(source, Path) or not isinstance(output, Path) or (not isinstance(executable, str)):
+            log_error("Could not start conversion", "The pending conversion state was incomplete.")
             self.convert_button.setEnabled(True)
             self.cancel_conversion_button.setEnabled(False)
             QMessageBox.critical(self, 'Conversion state lost', 'The conversion settings could not be restored. Try again.')

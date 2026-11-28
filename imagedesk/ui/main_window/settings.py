@@ -1,20 +1,66 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
-from PySide6.QtWidgets import QColorDialog, QFileDialog, QLineEdit, QMessageBox
+from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QLineEdit, QMessageBox
 
 from imagedesk.services import startup
 from imagedesk.services.imagemagick import find_magick
+from imagedesk.services.logging import log_error, log_exception
 from imagedesk.services.settings import reset_config, save_config
+from imagedesk.services.uninstall import installed_uninstaller_path, remove_stale_conversion_staging
 from imagedesk.ui.workers.qt_workers import ImageMagickCheckWorker
 
 IMAGEMAGICK_DOCUMENTATION_URL = "https://imagemagick.org/script/download.php"
 
 
 class SettingsMixin:
+    def _uninstall_application(self) -> None:
+        uninstaller = installed_uninstaller_path()
+        if uninstaller is None:
+            self.app_status.setText("The ImageDesk installer uninstaller was not found.")
+            return
+        answer = QMessageBox.question(
+            self,
+            "Uninstall ImageDesk",
+            "Uninstall ImageDesk and remove its settings, activity history, and logs?\n\n"
+            "Converted images and wallpaper files will be kept.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if not self._prepare_for_shutdown("uninstall"):
+            return
+
+        _removed, failures = remove_stale_conversion_staging(self.config.output_dir)
+        for path, error in failures:
+            log_exception(f"Could not remove stale conversion staging directory {path}", error)
+        if failures:
+            log_error(
+                "Some temporary conversion folders could not be removed before uninstall",
+                ", ".join(str(path) for path, _error in failures),
+            )
+
+        try:
+            subprocess.Popen([str(uninstaller)], close_fds=True)
+        except OSError as exc:
+            log_exception("Could not launch the ImageDesk uninstaller", exc)
+            self._shutdown_prepared = False
+            self.exit_requested = False
+            self._restore_rotation()
+            self.app_status.setText(f"Could not start the uninstaller: {exc}")
+            return
+
+        self.exit_requested = True
+        if self.tray:
+            self.tray.hide()
+        self.close()
+        QTimer.singleShot(0, QApplication.quit)
+
     def _load_widgets_from_config(self) -> None:
         self.source_edit.setText(self.config.source_dir)
         self.output_edit.setText(self.config.output_dir)
@@ -67,6 +113,7 @@ class SettingsMixin:
                 self._save_window_geometry()
             save_config(self.config, self.config_path)
         except OSError as exc:
+            log_exception("Could not save application settings", exc)
             self.app_status.setText(f"Could not save settings: {exc}")
 
     def _browse_folder(self, target: QLineEdit, title: str) -> None:
@@ -159,9 +206,11 @@ class SettingsMixin:
             folder.mkdir(parents=True, exist_ok=True)
             opened = QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder.resolve())))
         except OSError as exc:
+            log_exception(f"Could not open settings or logs folder {folder}", exc)
             self.app_status.setText(f"Could not open folder: {exc}")
             return
         if not opened:
+            log_error(f"Could not open settings or logs folder {folder}", "The desktop service did not open the folder.")
             self.app_status.setText(f"Could not open folder: {folder}")
 
     def _reset_preferences(self) -> None:
@@ -177,11 +226,13 @@ class SettingsMixin:
             try:
                 startup.disable_startup()
             except startup.StartupRegistrationError as exc:
+                log_exception("Could not disable startup before resetting settings", exc)
                 self.app_status.setText(f"Could not disable automatic startup before reset: {exc}")
                 return
         try:
             self.config = reset_config(self.config_path)
         except OSError as exc:
+            log_exception("Could not reset application settings", exc)
             self.app_status.setText(f"Could not reset preferences: {exc}")
             return
         self.timer.stop()
@@ -208,6 +259,7 @@ class SettingsMixin:
 
     def _open_magick_documentation(self) -> None:
         if not QDesktopServices.openUrl(QUrl(IMAGEMAGICK_DOCUMENTATION_URL)):
+            log_error("Could not open the ImageMagick installation guide", IMAGEMAGICK_DOCUMENTATION_URL)
             self.app_status.setText("Could not open the ImageMagick installation guide.")
 
     def _choose_background_color(self) -> None:
@@ -223,6 +275,7 @@ class SettingsMixin:
         try:
             save_config(self.config, self.config_path)
         except OSError as exc:
+            log_exception("Could not save wallpaper interval settings", exc)
             self.app_status.setText(f"Could not save interval: {exc}")
 
     def _sync_output_wallpaper_folder(self, value: str) -> None:

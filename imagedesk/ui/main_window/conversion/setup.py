@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QMessageBox
 
 from imagedesk.services.imagemagick import find_magick, validate_magick
+from imagedesk.services.logging import log_exception, log_error
 from imagedesk.ui.workers.qt_workers import ScanWorker
 
 
@@ -30,6 +31,7 @@ class ConversionSetupMixin:
         try:
             output.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
+            log_exception(f"Could not create output folder {output}", exc)
             QMessageBox.critical(self, 'Could not create output folder', str(exc))
             return
         background_color = QColor(self.background_edit.text().strip() or '#000000')
@@ -38,10 +40,12 @@ class ConversionSetupMixin:
             return
         executable = find_magick(self.magick_edit.text())
         if not executable:
+            log_error("ImageMagick is unavailable", "No magick executable was found on PATH or at the configured path.")
             QMessageBox.critical(self, 'ImageMagick not found', 'ImageDesk needs ImageMagick to convert files.\n\nInstall ImageMagick from https://imagemagick.org/script/download.php#windows, ensure the magick executable is on PATH, or browse to magick.exe below.')
             return
         valid, version = validate_magick(executable)
         if not valid:
+            log_error(f"Could not verify ImageMagick at {executable}", version)
             QMessageBox.critical(self, 'ImageMagick could not start', version)
             return
         self.pending_conversion = {'source': source, 'output': output, 'executable': executable, 'background_color': background_color.name(), 'quality': self.quality_spin.value()}
