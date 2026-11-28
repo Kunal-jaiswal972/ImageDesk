@@ -165,6 +165,8 @@ dist\ImageDesk\ImageDesk.exe
 
 This is a one-folder distribution; distribute the entire `dist\ImageDesk` folder, not just the `.exe`. Install ImageMagick separately on the target computer, or configure its `magick.exe` path in ImageDesk. To build a single-file package instead, use PyInstaller's `--onefile` option, but startup is slower and Qt packaging is less convenient.
 
+The spec uses PyInstaller's built-in PySide6 hooks and excludes Qt modules not imported by ImageDesk. The Windows file/product version and description are read from `pyproject.toml`. To add a custom executable icon, place an `.ico` file at `packaging\assets\icon.ico`; without it, PyInstaller's default windowed icon is used.
+
 ## Run tests
 
 The core tests do not require a running desktop session. The integration tests run automatically when ImageMagick is installed; otherwise they are skipped.
@@ -187,7 +189,7 @@ Conversion failures are appended to `conversion-errors.log` in that same directo
 
 ## Limitations and notes
 
-- Windows is the main supported target. Wallpaper setting is implemented through the Windows desktop API. The executable packaging instructions target Windows, but a Windows build was not produced from a non-Windows build host.
+- Windows is the main supported target. Build the Windows executable on Windows; wallpaper setting uses the Windows desktop API.
 - Linux wallpaper support depends on the desktop environment and its command-line tools. GNOME-family desktops use `gsettings`; KDE Plasma uses `qdbus`/`qdbus6`; MATE uses its GSettings schema. Other desktop environments report a clear unsupported-environment error.
 - The first frame is used for animated and multi-frame inputs. PDF/PostScript, HEIC/HEIF, SVG, camera RAW and other less common formats depend on the delegates and policy of the installed ImageMagick build. Wallpaper rotation accepts JPEG, PNG and BMP files so the selected desktop format is broadly supported by the operating systems.
 - A source JPEG is decoded and re-encoded; this is not a byte-preserving copy. Quality 98 and 4:4:4 sampling are selected to limit additional visible loss.
