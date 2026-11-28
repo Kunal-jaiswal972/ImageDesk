@@ -57,7 +57,7 @@ a = Analysis(
     [str(project_root / 'run_app.py')],
     pathex=[str(project_root)],
     binaries=[],
-    datas=[],
+    datas=[(str(icon_path), "assets")] if icon_path.is_file() else [],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

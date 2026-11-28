@@ -2,9 +2,25 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Sequence
+
+
+def build_subprocess_options(platform: str | None = None) -> dict[str, object]:
+    """Build direct-process options, hiding Windows console windows when needed."""
+    target_platform = platform if platform is not None else sys.platform
+    options: dict[str, object] = {"shell": False}
+    if target_platform == "win32":
+        options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        startupinfo = getattr(subprocess, "STARTUPINFO", None)
+        if startupinfo is not None:
+            startup = startupinfo()
+            startup.dwFlags |= getattr(subprocess, "STARTF_USESHOWWINDOW", 1)
+            startup.wShowWindow = getattr(subprocess, "SW_HIDE", 0)
+            options["startupinfo"] = startup
+    return options
 
 
 def find_magick(explicit_path: str = "") -> str | None:
@@ -28,6 +44,7 @@ def validate_magick(executable: str) -> tuple[bool, str]:
             encoding="utf-8",
             errors="replace",
             timeout=15,
+            **build_subprocess_options(),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)
@@ -71,6 +88,8 @@ def run_image_command(
             text=True,
             encoding="utf-8",
             errors="replace",
+            stdin=subprocess.DEVNULL,
+            **build_subprocess_options(),
         )
     except OSError as exc:
         return 127, str(exc)

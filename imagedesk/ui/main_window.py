@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QTimer, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QStyle,
     QSpinBox,
     QSystemTrayIcon,
     QVBoxLayout,
@@ -41,9 +42,12 @@ from imagedesk.services.settings import save_config
 from imagedesk.ui.tray import SystemTrayController
 from imagedesk.ui.workers.qt_workers import (
     ConversionWorker,
+    ImageMagickCheckWorker,
     ScanWorker,
     WallpaperWorker,
 )
+
+IMAGEMAGICK_DOCUMENTATION_URL = "https://imagemagick.org/script/download.php"
 
 
 class MainWindow(QMainWindow):
@@ -54,9 +58,15 @@ class MainWindow(QMainWindow):
         self.scan_worker: ScanWorker | None = None
         self.conversion_worker: ConversionWorker | None = None
         self.wallpaper_worker: WallpaperWorker | None = None
+        self.magick_check_worker: ImageMagickCheckWorker | None = None
         self.pending_conversion: dict[str, object] | None = None
         self.rotation_paused = False
         self.exit_requested = False
+        self._shutdown_prepared = False
+        self.magick_check_timer = QTimer(self)
+        self.magick_check_timer.setSingleShot(True)
+        self.magick_check_timer.setInterval(350)
+        self.magick_check_timer.timeout.connect(self._start_magick_check)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.change_wallpaper_now)
         self._build_ui()
@@ -64,8 +74,10 @@ class MainWindow(QMainWindow):
         self._loading_widgets = True
         self._load_widgets_from_config()
         self._loading_widgets = False
+        self.magick_edit.textChanged.connect(self._queue_magick_check)
         self.interval_spin.valueChanged.connect(self._on_interval_changed)
         self._update_rotation_controls()
+        self._queue_magick_check()
         QTimer.singleShot(0, self._restore_rotation)
 
     def _build_ui(self) -> None:
@@ -134,6 +146,27 @@ class MainWindow(QMainWindow):
         magick_row.addWidget(self.magick_edit, 0, 1)
         magick_row.addWidget(magick_button, 0, 2)
         conversion_layout.addLayout(magick_row)
+
+        magick_status_row = QHBoxLayout()
+        self.magick_status_icon = QLabel()
+        self.magick_status_icon.setFixedWidth(20)
+        self.magick_status_label = QLabel("Checking ImageMagick…")
+        self.magick_status_label.setWordWrap(True)
+        self.magick_loader = QProgressBar()
+        self.magick_loader.setRange(0, 0)
+        self.magick_loader.setTextVisible(False)
+        self.magick_loader.setFixedSize(72, 8)
+        self.magick_docs_button = QPushButton("Installation guide")
+        self.magick_docs_button.setFlat(True)
+        self.magick_docs_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogHelpButton))
+        self.magick_docs_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.magick_docs_button.clicked.connect(self._open_magick_documentation)
+        self.magick_docs_button.hide()
+        magick_status_row.addWidget(self.magick_status_icon)
+        magick_status_row.addWidget(self.magick_status_label, 1)
+        magick_status_row.addWidget(self.magick_loader)
+        magick_status_row.addWidget(self.magick_docs_button)
+        conversion_layout.addLayout(magick_status_row)
 
         conversion_actions = QHBoxLayout()
         self.convert_button = QPushButton("Convert images")
@@ -301,6 +334,62 @@ class MainWindow(QMainWindow):
         if file_name:
             self.magick_edit.setText(file_name)
             self._save_widget_settings()
+
+    def _queue_magick_check(self, _value: str = "") -> None:
+        self.magick_status_icon.setText("")
+        self.magick_status_label.setText("Checking ImageMagick…")
+        self.magick_status_label.setToolTip("")
+        self.magick_loader.show()
+        self.magick_docs_button.hide()
+        self.magick_check_timer.start()
+
+    def _start_magick_check(self) -> None:
+        if self.magick_check_worker and self.magick_check_worker.isRunning():
+            return
+        hint = self.magick_edit.text().strip()
+        worker = ImageMagickCheckWorker(hint)
+        worker.completed.connect(self._on_magick_check_completed)
+        worker.finished.connect(lambda: self._on_magick_check_finished(worker))
+        self.magick_check_worker = worker
+        worker.start()
+
+    def _on_magick_check_completed(
+        self, hint: str, available: bool, version: str, error: str
+    ) -> None:
+        if hint != self.magick_edit.text().strip():
+            return
+        self.magick_loader.hide()
+        self.magick_docs_button.setVisible(not available)
+        if available:
+            version_text = version.strip()
+            if "ImageMagick" in version_text:
+                version_text = version_text.split("ImageMagick", 1)[1].strip()
+            elif version_text.startswith("Version:"):
+                version_text = version_text.removeprefix("Version:").strip()
+            version_text = version_text.split()[0] if version_text else "available"
+            self.magick_status_icon.setText("✓")
+            self.magick_status_icon.setStyleSheet("color: #218739; font-weight: 700;")
+            self.magick_status_label.setText(f"ImageMagick ready · version {version_text}")
+            self.magick_status_label.setToolTip(version)
+        else:
+            missing = not find_magick(hint)
+            self.magick_status_icon.setText("!")
+            self.magick_status_icon.setStyleSheet("color: #b26a00; font-weight: 700;")
+            self.magick_status_label.setText(
+                "ImageMagick not found" if missing else "ImageMagick could not be verified"
+            )
+            self.magick_status_label.setToolTip(error or "Select a valid ImageMagick executable.")
+
+    def _on_magick_check_finished(self, worker: ImageMagickCheckWorker) -> None:
+        if self.magick_check_worker is worker:
+            self.magick_check_worker = None
+        worker.deleteLater()
+        if worker.executable_hint != self.magick_edit.text().strip():
+            self._queue_magick_check()
+
+    def _open_magick_documentation(self) -> None:
+        if not QDesktopServices.openUrl(QUrl(IMAGEMAGICK_DOCUMENTATION_URL)):
+            self.app_status.setText("Could not open the ImageMagick installation guide.")
 
     def _choose_background_color(self) -> None:
         current = QColor(self.background_edit.text().strip() or "#000000")
@@ -673,64 +762,13 @@ class MainWindow(QMainWindow):
 
     def exit_app(self) -> None:
         self.exit_requested = True
-        if self.scan_worker and self.scan_worker.isRunning():
-            answer = QMessageBox.question(
-                self,
-                "Scanning in progress",
-                "Cancel the source scan and exit ImageDesk?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                self.exit_requested = False
-                return
-            self.scan_worker.cancel()
-            if not self.scan_worker.wait(5000):
-                QMessageBox.warning(self, "Still scanning", "The source scan has not stopped yet. Try exiting again shortly.")
-                self.exit_requested = False
-                return
-        if self.conversion_worker and self.conversion_worker.isRunning():
-            answer = QMessageBox.question(
-                self,
-                "Conversion in progress",
-                "Cancel the current conversion and exit? The current ImageMagick process will be stopped.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                self.exit_requested = False
-                return
-            self.conversion_worker.cancel()
-            if not self.conversion_worker.wait(7000):
-                QMessageBox.warning(self, "Still stopping", "ImageMagick has not stopped yet. Try exiting again shortly.")
-                self.exit_requested = False
-                return
-        if self.wallpaper_worker and self.wallpaper_worker.isRunning():
-            if not self.wallpaper_worker.wait(17000):
-                QMessageBox.warning(self, "Wallpaper operation still running", "ImageDesk could not stop the wallpaper operation yet. Try exiting again.")
-                self.exit_requested = False
-                return
-        self.timer.stop()
-        self.config.rotation_enabled = False
-        self.config.rotation_paused = False
-        self.rotation_paused = False
-        self._save_widget_settings()
-        save_config(self.config, self.config_path)
+        if not self._prepare_for_shutdown("exit"):
+            self.exit_requested = False
+            return
         if self.tray:
             self.tray.hide()
         self.close()
         QApplication.quit()
-
-    def changeEvent(self, event) -> None:  # noqa: N802 - Qt API name
-        super().changeEvent(event)
-        if (
-            event.type() == QEvent.Type.WindowStateChange
-            and self.isMinimized()
-            and self.tray
-            and self.tray.isVisible()
-            and self.tray_checkbox.isChecked()
-        ):
-            QTimer.singleShot(0, self.hide)
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API name
         if not self.exit_requested and self.tray and self.tray.isVisible() and self.tray_checkbox.isChecked():
@@ -745,45 +783,63 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
 
+        if self.exit_requested and self._shutdown_prepared:
+            event.accept()
+            return
+        if not self._prepare_for_shutdown("close"):
+            event.ignore()
+            return
+        event.accept()
+        QTimer.singleShot(0, QApplication.quit)
+
+    def _prepare_for_shutdown(self, action: str) -> bool:
+        if self._shutdown_prepared:
+            return True
+        subject = "exit ImageDesk" if action == "exit" else "close ImageDesk"
+        if self.magick_check_worker and self.magick_check_worker.isRunning():
+            if not self.magick_check_worker.wait(16_000):
+                QMessageBox.warning(
+                    self,
+                    "ImageMagick check still running",
+                    "The ImageMagick status check has not finished yet. Try closing again shortly.",
+                )
+                return False
         if self.scan_worker and self.scan_worker.isRunning():
             answer = QMessageBox.question(
                 self,
                 "Scanning in progress",
-                "Cancel the source scan and close ImageDesk?",
+                f"Cancel the source scan and {subject}?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
             if answer != QMessageBox.StandardButton.Yes:
-                event.ignore()
-                return
+                return False
             self.scan_worker.cancel()
             if not self.scan_worker.wait(5000):
-                event.ignore()
-                return
+                QMessageBox.warning(self, "Still scanning", "The source scan has not stopped yet.")
+                return False
         if self.conversion_worker and self.conversion_worker.isRunning():
             answer = QMessageBox.question(
                 self,
                 "Conversion in progress",
-                "Cancel the current conversion and close ImageDesk?",
+                f"Cancel the current conversion and {subject}? The current ImageMagick process will be stopped.",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
             if answer != QMessageBox.StandardButton.Yes:
-                event.ignore()
-                return
+                return False
             self.conversion_worker.cancel()
             if not self.conversion_worker.wait(7000):
-                event.ignore()
-                return
+                QMessageBox.warning(self, "Still stopping", "ImageMagick has not stopped yet.")
+                return False
         if self.wallpaper_worker and self.wallpaper_worker.isRunning():
             if not self.wallpaper_worker.wait(17000):
-                event.ignore()
-                return
+                QMessageBox.warning(self, "Wallpaper operation still running", "The wallpaper operation has not stopped yet.")
+                return False
         self.timer.stop()
         self.config.rotation_enabled = False
         self.config.rotation_paused = False
         self.rotation_paused = False
         self._save_widget_settings()
-        event.accept()
-        if self.exit_requested or self.tray is None or not self.tray_checkbox.isChecked():
-            QTimer.singleShot(0, QApplication.quit)
+        self._shutdown_prepared = True
+        return True

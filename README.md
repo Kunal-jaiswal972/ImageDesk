@@ -6,7 +6,7 @@ ImageDesk is a small desktop utility that combines batch image conversion with r
 
 - **Python 3.10+** keeps the conversion and platform adapters small and easy to maintain.
 - **PySide6 (Qt)** provides the native folder/file dialogs, desktop window, background threads, timers and system-tray integration.
-- **ImageMagick** performs the actual image decoding and JPEG encoding. It is invoked with an argument array (`shell=False`), not through a shell.
+- **ImageMagick** performs the actual image decoding and JPEG encoding. It is invoked with an argument array (`shell=False`), not through a shell, with Windows console-window suppression enabled for the child process.
 - **PyInstaller** packages the Python/Qt application for Windows. ImageMagick is intentionally an external dependency rather than bundled: its binaries and codec delegates add substantial size, and keeping the system installation independently updateable avoids bundling and licensing surprises.
 
 ## Features
@@ -165,7 +165,7 @@ dist\ImageDesk\ImageDesk.exe
 
 This is a one-folder distribution; distribute the entire `dist\ImageDesk` folder, not just the `.exe`. Install ImageMagick separately on the target computer, or configure its `magick.exe` path in ImageDesk. To build a single-file package instead, use PyInstaller's `--onefile` option, but startup is slower and Qt packaging is less convenient.
 
-The spec uses PyInstaller's built-in PySide6 hooks and excludes Qt modules not imported by ImageDesk. The Windows file/product version and description are read from `pyproject.toml`. To add a custom executable icon, place an `.ico` file at `packaging\assets\icon.ico`; without it, PyInstaller's default windowed icon is used.
+The spec uses PyInstaller's built-in PySide6 hooks and excludes Qt modules not imported by ImageDesk. The Windows file/product version and description are read from `pyproject.toml`. Place the application and tray icon at `packaging\assets\icon.ico`; it is embedded as the executable icon and bundled for the system tray. Without it, PyInstaller's default windowed icon and the Qt fallback icon are used.
 
 ## Run tests
 

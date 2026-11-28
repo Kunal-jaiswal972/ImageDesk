@@ -9,6 +9,7 @@ from imagedesk.core.conversion.converter import convert_batch, preflight_output
 from imagedesk.core.conversion.scanner import enumerate_images
 from imagedesk.core.models.conversion import ConversionResult
 from imagedesk.core.wallpaper.selector import choose_random_image, enumerate_wallpapers
+from imagedesk.services.imagemagick import find_magick, validate_magick
 from imagedesk.services.wallpaper.factory import create_wallpaper_service
 
 
@@ -81,6 +82,25 @@ class ConversionWorker(QThread):
             progress=lambda *args: self.progress.emit(*args),
         )
         self.completed.emit(result)
+
+
+class ImageMagickCheckWorker(QThread):
+    completed = Signal(str, bool, str, str)
+
+    def __init__(self, executable_hint: str) -> None:
+        super().__init__()
+        self.executable_hint = executable_hint
+
+    def run(self) -> None:
+        executable = find_magick(self.executable_hint)
+        if not executable:
+            self.completed.emit(self.executable_hint, False, "", "")
+            return
+        valid, details = validate_magick(executable)
+        if valid:
+            self.completed.emit(self.executable_hint, True, details, "")
+        else:
+            self.completed.emit(self.executable_hint, False, "", details)
 
 
 class WallpaperWorker(QThread):

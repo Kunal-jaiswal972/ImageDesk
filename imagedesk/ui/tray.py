@@ -1,8 +1,24 @@
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QMenu, QStyle, QSystemTrayIcon, QWidget
+from PySide6.QtGui import QAction, QIcon
+from PySide6.QtWidgets import QApplication, QMenu, QStyle, QSystemTrayIcon, QWidget
+
+
+def load_application_icon() -> QIcon:
+    if getattr(sys, "frozen", False):
+        bundle_root = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+        icon_path = bundle_root / "assets" / "icon.ico"
+    else:
+        icon_path = Path(__file__).resolve().parents[2] / "packaging" / "assets" / "icon.ico"
+    if icon_path.is_file():
+        icon = QIcon(str(icon_path))
+        if not icon.isNull():
+            return icon
+    return QApplication.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
 
 
 class SystemTrayController(QObject):
@@ -20,7 +36,10 @@ class SystemTrayController(QObject):
             return
 
         self.icon = QSystemTrayIcon(parent)
-        self.icon.setIcon(parent.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
+        icon = load_application_icon()
+        if icon.isNull():
+            icon = parent.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        self.icon.setIcon(icon)
         self.icon.setToolTip("ImageDesk — wallpaper rotation")
         menu = QMenu(parent)
         show_action = QAction("Show ImageDesk", parent)
