@@ -29,6 +29,7 @@ COLORS = {
     "danger_hover": "#85404a",
     "danger_pressed": "#57242c",
     "input_border": "#363d48",
+    "checkbox_border": "#596578",
     "selection": "#42618d",
     "progress_track": "#2b3038",
     "list_border": "#2b3038",
@@ -122,6 +123,16 @@ def application_stylesheet() -> str:
         QMenu::item:selected { background: #303846; }
         QCheckBox { spacing: 8px; }
         QCheckBox::indicator { width: 16px; height: 16px; }
+        QCheckBox::indicator:unchecked {
+            background: $control; border: 1px solid $checkbox_border; border-radius: 4px;
+        }
+        QCheckBox::indicator:unchecked:hover {
+            background: $button_hover; border-color: $accent;
+        }
+        QCheckBox::indicator:unchecked:focus { border-color: $accent; }
+        QCheckBox::indicator:unchecked:disabled {
+            background: $disabled_surface; border-color: $disabled_border;
+        }
         QWidget#statusIndicator[state="success"] { color: $success; }
         QWidget#statusIndicator[state="warning"] { color: $warning; }
         QWidget#statusIndicator[state="error"] { color: $error; }
