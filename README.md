@@ -201,6 +201,45 @@ The macOS build creates an `ImageDesk.app` with its Qt resources and wraps it in
 
 `imagedesk/_version.py` is the sole version source; `pyproject.toml` derives package metadata from it. The version labels, Windows executable metadata, installer metadata, and macOS bundle metadata use that same version. GitHub Actions builds each package on a native Windows, Linux, or macOS runner and attaches only the final package files to version tags (`v*`).
 
+### Publishing a GitHub release
+
+The release workflow runs when a `v*` tag is pushed. It builds the Windows installer, Linux AppImage, and macOS DMG on GitHub Actions; building locally is optional. To publish a later version:
+
+1. Finish and push the release changes to `main`. Update `imagedesk/_version.py` to the new version (for example, `1.0.1`) and commit that change with the rest of the release changes.
+2. Confirm the working tree is clean and `main` is up to date:
+
+   ```bash
+   git switch main
+   git pull --ff-only origin main
+   git status
+   ```
+
+3. Create an annotated tag whose version matches `imagedesk/_version.py`, then push it. For version `1.0.1`:
+
+   ```bash
+   git tag -a v1.0.1 -m "ImageDesk v1.0.1"
+   git push origin v1.0.1
+   ```
+
+   The push should report a new tag, similar to:
+
+   ```text
+   * [new tag]         v1.0.1 -> v1.0.1
+   ```
+
+4. Open **Actions → Native release packages** on GitHub. The run should show Windows, Linux, and macOS build jobs, followed by the `release` job. Wait for all jobs to finish successfully.
+5. Open **Releases**. The workflow creates a release for `v1.0.1` with these assets:
+
+   ```text
+   ImageDesk-Setup.exe
+   ImageDesk.AppImage
+   ImageDesk.dmg
+   ```
+
+   For a polished release page, edit the release title to `ImageDesk v1.0.1` and add a short summary of the changes plus any important install notes. Mention that ImageMagick must be installed separately. Include platform notes when relevant, such as the unsigned Intel-only macOS build.
+
+Use a new version tag for each release; do not reuse or move a published tag. Running the workflow manually builds downloadable workflow artifacts, but does not publish a GitHub Release.
+
 ImageMagick is intentionally not bundled. Its [official license](https://imagemagick.org/license/) allows redistribution but requires including its license and clear attribution. A current official Windows portable Q16-HDRI archive is about 12 MB compressed; its unpacked footprint is larger, and the corresponding Linux/macOS builds and delegate libraries vary. A bundled build would need pinned, reviewed per-platform binaries, codec delegates, and security policy. Keeping it external avoids maintaining that separate codec stack; users must install ImageMagick separately and available formats depend on that installation. See [official downloads](https://imagemagick.org/script/download.php) and the [official archive listing](https://download.imagemagick.org/archive/binaries/).
 
 ## Run tests
