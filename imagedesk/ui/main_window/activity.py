@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import importlib.metadata
 import json
 import logging
 from pathlib import Path
+
+from imagedesk import __version__
 
 
 class ActivityMixin:
@@ -56,12 +57,8 @@ class ActivityMixin:
                 pass
         self.log_path_label.setText(f"Activity: {self.activity_file}\nConversion error log: {error_log}")
         self.activity_magick_label.setText(f"ImageMagick status: {self.magick_status_label.text()}")
-        try:
-            version = importlib.metadata.version("imagedesk")
-        except importlib.metadata.PackageNotFoundError:
-            version = "1.0.0"
-        self.version_label.setText(f"ImageDesk version: {version}")
-        self.settings_version_label.setText(f"ImageDesk version: {version}")
+        self.version_label.setText(f"ImageDesk version: {__version__}")
+        self.settings_version_label.setText(f"ImageDesk version: {__version__}")
         history_sections = (
             (self.activity_page.conversion_section, self.conversion_history),
             (self.activity_page.wallpaper_section, self.wallpaper_history),

@@ -1,3 +1,5 @@
 """ImageDesk: batch image conversion and desktop wallpaper rotation."""
 
-__version__ = "1.0.0"
+from imagedesk._version import __version__
+
+__all__ = ["__version__"]

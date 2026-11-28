@@ -1,63 +1,62 @@
 # -*- mode: python ; coding: utf-8 -*-
 from pathlib import Path
+import os
 import re
+import sys
 
-from PyInstaller.utils.win32.versioninfo import (
-    FixedFileInfo,
-    StringFileInfo,
-    StringStruct,
-    StringTable,
-    VarFileInfo,
-    VarStruct,
-    VSVersionInfo,
-)
+spec_location = Path(SPECPATH).resolve()
+spec_directory = spec_location if spec_location.is_dir() else spec_location.parent
+project_root = spec_directory.parent
+sys.path.insert(0, str(project_root))
+from imagedesk._version import __version__ as product_version
 
-project_root = Path(SPECPATH).resolve().parent
 project_metadata = (project_root / "pyproject.toml").read_text(encoding="utf-8")
-version_match = re.search(r'(?m)^version\s*=\s*"([^"]+)"\s*$', project_metadata)
 description_match = re.search(r'(?m)^description\s*=\s*"([^"]+)"\s*$', project_metadata)
-if not version_match or not description_match:
-    raise RuntimeError("Could not read the project version and description from pyproject.toml.")
-
-product_version = version_match.group(1)
+if not description_match:
+    raise RuntimeError("Could not read the project description from pyproject.toml.")
 version_parts = tuple(int(part) for part in product_version.split("."))
 if not 1 <= len(version_parts) <= 4:
     raise RuntimeError(f"Unsupported Windows product version: {product_version}")
 file_version = (version_parts + (0, 0, 0, 0))[:4]
 product_description = description_match.group(1)
 
-version_info = VSVersionInfo(
-    ffi=FixedFileInfo(filevers=file_version, prodvers=file_version),
-    kids=[
-        StringFileInfo(
-            [
-                StringTable(
-                    "040904B0",
-                    [
-                        StringStruct("CompanyName", "ImageDesk"),
-                        StringStruct("FileDescription", product_description),
-                        StringStruct("FileVersion", product_version),
-                        StringStruct("InternalName", "ImageDesk"),
-                        StringStruct("OriginalFilename", "ImageDesk.exe"),
-                        StringStruct("ProductName", "ImageDesk"),
-                        StringStruct("ProductVersion", product_version),
-                    ],
-                )
-            ]
-        ),
-        VarFileInfo([VarStruct("Translation", [1033, 1200])]),
-    ],
-)
+version_info = None
+if sys.platform == "win32":
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo, StringFileInfo, StringStruct, StringTable,
+        VarFileInfo, VarStruct, VSVersionInfo,
+    )
+
+    version_info = VSVersionInfo(
+        ffi=FixedFileInfo(filevers=file_version, prodvers=file_version),
+        kids=[
+            StringFileInfo([StringTable("040904B0", [
+                StringStruct("CompanyName", "ImageDesk"),
+                StringStruct("FileDescription", product_description),
+                StringStruct("FileVersion", product_version),
+                StringStruct("InternalName", "ImageDesk"),
+                StringStruct("OriginalFilename", "ImageDesk.exe"),
+                StringStruct("ProductName", "ImageDesk"),
+                StringStruct("ProductVersion", product_version),
+            ])]),
+            VarFileInfo([VarStruct("Translation", [1033, 1200])]),
+        ],
+    )
 
 icon_path = project_root / "packaging" / "assets" / "icon.ico"
-icon = str(icon_path) if icon_path.is_file() else None
+icon_png = project_root / "packaging" / "assets" / "icon.png"
+icon_icns = project_root / "packaging" / "assets" / "icon.icns"
+icon = str(icon_path) if sys.platform == "win32" and icon_path.is_file() else None
+if sys.platform == "darwin" and icon_icns.is_file():
+    icon = str(icon_icns)
+bundle_datas = [(str(path), "assets") for path in (icon_path, icon_png, icon_icns) if path.is_file()]
 
 
 a = Analysis(
     [str(project_root / 'run_app.py')],
     pathex=[str(project_root)],
     binaries=[],
-    datas=[(str(icon_path), "assets")] if icon_path.is_file() else [],
+    datas=bundle_datas,
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -116,31 +115,37 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
-exe = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name='ImageDesk',
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=True,
-    console=False,
-    icon=icon,
-    version=version_info,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-)
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=True,
-    upx_exclude=[],
-    name='ImageDesk',
-)
+if sys.platform == "darwin":
+    exe = EXE(
+        pyz, a.scripts, a.binaries, a.datas, name="ImageDesk", debug=False,
+        bootloader_ignore_signals=False, strip=False, upx=False, console=False,
+        icon=icon, version=version_info, disable_windowed_traceback=False,
+        argv_emulation=False, target_arch=None, codesign_identity=None,
+        entitlements_file=None,
+    )
+    app = BUNDLE(
+        exe, name="ImageDesk.app", icon=icon_icns if icon_icns.is_file() else None,
+        bundle_identifier="com.imagedesk.ImageDesk",
+        info_plist={
+            "CFBundleShortVersionString": product_version,
+            "CFBundleVersion": product_version,
+        },
+    )
+elif sys.platform == "win32" and os.environ.get("IMAGEDESK_ONEFILE") == "1":
+    exe = EXE(
+        pyz, a.scripts, a.binaries, a.datas, name="ImageDesk", debug=False,
+        bootloader_ignore_signals=False, strip=False, upx=False, console=False,
+        icon=icon, version=version_info, disable_windowed_traceback=False,
+        argv_emulation=False, target_arch=None, codesign_identity=None,
+        entitlements_file=None,
+    )
+else:
+    exe = EXE(
+        pyz, a.scripts, [], exclude_binaries=True, name="ImageDesk", debug=False,
+        bootloader_ignore_signals=False, strip=False, upx=False, console=False,
+        icon=icon, version=version_info, disable_windowed_traceback=False,
+        argv_emulation=False, target_arch=None, codesign_identity=None,
+        entitlements_file=None,
+    )
+    coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False,
+                   upx_exclude=[], name="ImageDesk")

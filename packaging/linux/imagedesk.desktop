@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ImageDesk
+Comment=Batch image conversion and automatic wallpaper rotation
+Exec=AppRun
+Icon=imagedesk
+Terminal=false
+Categories=Graphics;Utility;
+StartupNotify=true

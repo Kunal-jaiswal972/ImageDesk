@@ -3,6 +3,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QListWidget, QPushButton, QHBoxLayout, QVBoxLayout, QWidget
 
+from imagedesk import __version__
 from imagedesk.ui.components.section_card import SectionCard
 from imagedesk.ui.styles.theme import SPACING
 
@@ -41,7 +42,7 @@ class ActivityPage(QWidget):
 
         self.diagnostics = SectionCard("Diagnostics")
         self.activity_magick_label = QLabel("ImageMagick status: Checking…")
-        self.version_label = QLabel("ImageDesk version: 1.0.0")
+        self.version_label = QLabel(f"ImageDesk version: {__version__}")
         self.log_path_label = QLabel()
         self.log_path_label.setWordWrap(True)
         self.log_path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)

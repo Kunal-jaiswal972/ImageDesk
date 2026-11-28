@@ -7,7 +7,7 @@ ImageDesk is a small desktop utility that combines batch image conversion with r
 - **Python 3.10+** keeps the conversion and platform adapters small and easy to maintain.
 - **PySide6 (Qt)** provides the native folder/file dialogs, desktop window, background threads, timers and system-tray integration.
 - **ImageMagick** performs the actual image decoding and JPEG encoding. It is invoked with an argument array (`shell=False`), not through a shell, with Windows console-window suppression enabled for the child process.
-- **PyInstaller** packages the Python/Qt application for Windows. ImageMagick is intentionally an external dependency rather than bundled: its binaries and codec delegates add substantial size, and keeping the system installation independently updateable avoids bundling and licensing surprises.
+- **PyInstaller** packages the Python/Qt application on each target operating system. Windows is wrapped in an Inno Setup installer, Linux in an AppImage, and macOS in a DMG. ImageMagick remains an external dependency and must be installed separately.
 
 ## Features
 
@@ -121,7 +121,7 @@ ImageDesk/
 
 ## Install ImageMagick
 
-ImageDesk does not silently fall back to another converter. It checks for `magick` on `PATH` and shows an actionable error if it cannot find or start ImageMagick.
+ImageDesk does not silently fall back to another converter. It checks for `magick` on `PATH` and shows an actionable error and installation guide if it cannot find or start ImageMagick. The desktop packages contain the Python and Qt runtime, but they are **not standalone**: image conversion requires a separately installed ImageMagick command-line program.
 
 ### Windows
 
@@ -135,6 +135,8 @@ ImageDesk does not silently fall back to another converter. It checks for `magic
 
 4. If ImageMagick is not on `PATH`, open ImageDesk's **ImageMagick executable** picker and select `magick.exe` directly.
 
+ImageDesk checks `PATH` for `magick.exe`; the custom executable field also accepts an absolute path. The packaged installer does not silently install or bundle ImageMagick.
+
 ### Linux
 
 Install ImageMagick using the distribution package manager, then verify `magick -version`. For example, on Debian/Ubuntu:
@@ -145,7 +147,7 @@ sudo apt install imagemagick
 magick -version
 ```
 
-Some distributions restrict certain formats through ImageMagick policy. In that case ImageMagick will report a per-file error; ImageDesk logs it and continues with other files.
+Some distributions restrict certain formats through ImageMagick policy. In that case ImageMagick will report a per-file error; ImageDesk logs it and continues with other files. Less common formats can require additional delegate libraries supplied by the distribution (for example Ghostscript for PDF/PostScript); codec and policy availability varies by build.
 
 ### macOS
 
@@ -177,24 +179,29 @@ python -m imagedesk
 
 Alternatively, install the project in editable mode with `python -m pip install -e .` and run `imagedesk`.
 
-## Build a Windows application
+## Release packages
 
-Build on Windows for the most reliable Windows executable. From PowerShell in the project directory:
+Build on the operating system you are packaging for. PyInstaller does not cross-compile these application bundles. The `dist` folder is an internal build area; distribute the final file under `dist/release`:
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-.\scripts\build_windows.ps1
-```
+| Platform | Build command | User-facing artifact |
+| --- | --- | --- |
+| Windows | `./scripts/build_windows.ps1` in PowerShell | `dist/release/ImageDesk-Setup.exe` |
+| Linux | `bash scripts/build_linux.sh` | `dist/release/ImageDesk.AppImage` |
+| macOS | `bash scripts/build_macos.sh` | `dist/release/ImageDesk.dmg` |
 
-The result is:
+The Windows PyInstaller onedir bundle is kept inside `dist/ImageDesk` for the installer step. A PyInstaller one-file build was considered but not selected: Qt apps still need ImageMagick installed separately, and a native installer provides clearer upgrades, shortcuts, and uninstall behavior.
 
-```text
-dist\ImageDesk\ImageDesk.exe
-```
+The Windows build requires Inno Setup 6 (`ISCC.exe`) as well as the Python build requirements. It installs per-user under `%LOCALAPPDATA%\Programs\ImageDesk`, creates a Start Menu shortcut and offers an optional desktop shortcut. Upgrade and uninstall operations leave `%APPDATA%\ImageDesk` settings intact. Startup registration continues to use the current user's Run key and the installed executable.
 
-This is a one-folder distribution; distribute the entire `dist\ImageDesk` folder, not just the `.exe`. Install ImageMagick separately on the target computer, or configure its `magick.exe` path in ImageDesk. To build a single-file package instead, use PyInstaller's `--onefile` option, but startup is slower and Qt packaging is less convenient.
+To build a one-file Windows check executable without creating the installer, run `./scripts/build_windows.ps1 -OneFile` in PowerShell. It writes `dist/check/ImageDesk.exe`; this is a separate check artifact, and ImageMagick is still required on the machine.
 
-The spec uses PyInstaller's built-in PySide6 hooks and excludes Qt modules not imported by ImageDesk. The Windows file/product version and description are read from `pyproject.toml`. Place the application and tray icon at `packaging\assets\icon.ico`; it is embedded as the executable icon and bundled for the system tray. Without it, PyInstaller's default windowed icon and the Qt fallback icon are used.
+The Linux build requires `linuxdeploy` and `appimagetool`; the script enables AppImage extraction mode for build tools, so it does not require FUSE on the build host. The AppImage contains the PyInstaller application, Qt libraries/plugins, desktop entry, and icon. Runtime settings stay in `$XDG_CONFIG_HOME/imagedesk` or `~/.config/imagedesk`. End users may need FUSE 2 support for direct execution; AppImage extraction mode is the fallback on systems without it. The CI build targets x86-64 on Ubuntu 22.04, so older distributions with an older glibc may not run it.
+
+The macOS build creates an `ImageDesk.app` with its Qt resources and wraps it in a DMG. GitHub Actions currently builds x86-64 on an Intel runner; Apple Silicon users can run it through Rosetta, and a separate arm64 build would be needed for native Apple Silicon. It is unsigned unless `CODE_SIGN_IDENTITY` is set. For public distribution, sign with a Developer ID certificate and hardened runtime, then notarize and staple the DMG using Apple's `notarytool`; see [macOS release notes](packaging/macos/README.md). Gatekeeper may warn or block unsigned downloads.
+
+`imagedesk/_version.py` is the sole version source; `pyproject.toml` derives package metadata from it. The version labels, Windows executable metadata, installer metadata, and macOS bundle metadata use that same version. GitHub Actions builds each package on a native Windows, Linux, or macOS runner and attaches only the final package files to version tags (`v*`).
+
+ImageMagick is intentionally not bundled. Its [official license](https://imagemagick.org/license/) allows redistribution but requires including its license and clear attribution. A current official Windows portable Q16-HDRI archive is about 12 MB compressed; its unpacked footprint is larger, and the corresponding Linux/macOS builds and delegate libraries vary. A bundled build would need pinned, reviewed per-platform binaries, codec delegates, and security policy. Keeping it external avoids maintaining that separate codec stack; users must install ImageMagick separately and available formats depend on that installation. See [official downloads](https://imagemagick.org/script/download.php) and the [official archive listing](https://download.imagemagick.org/archive/binaries/).
 
 ## Run tests
 

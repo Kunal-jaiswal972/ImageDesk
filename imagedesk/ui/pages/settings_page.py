@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QPushButton, QVBoxLayout, QWidget,
 )
 
+from imagedesk import __version__
 from imagedesk.ui.components.section_card import SectionCard
 from imagedesk.ui.components.status_indicator import StatusIndicator
 from imagedesk.ui.styles.theme import SPACING
@@ -121,7 +122,7 @@ class SettingsPage(QWidget):
         self.logs_folder_button = QPushButton("Open logs folder")
         self.reset_preferences_button = QPushButton("Reset preferences")
         self.reset_preferences_button.setProperty("variant", "danger")
-        self.version_label = QLabel("ImageDesk version: 1.0.0")
+        self.version_label = QLabel(f"ImageDesk version: {__version__}")
         self.version_label.setProperty("secondary", True)
         action_row = QHBoxLayout()
         action_row.setSpacing(SPACING["sm"])

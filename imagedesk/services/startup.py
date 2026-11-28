@@ -58,6 +58,10 @@ def launch_arguments() -> list[str]:
     """Return a safe argv for the current installation, source or packaged."""
     executable = str(Path(sys.executable).resolve())
     if getattr(sys, "frozen", False):
+        # In an AppImage, sys.executable points into a temporary mount that is
+        # removed when the app exits. APPIMAGE is the durable package path.
+        if sys.platform.startswith("linux") and os.environ.get("APPIMAGE"):
+            executable = str(Path(os.environ["APPIMAGE"]).expanduser().resolve())
         return [executable, "--autostart"]
     return [executable, "-m", "imagedesk", "--autostart"]
 

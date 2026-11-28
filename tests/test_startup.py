@@ -75,6 +75,16 @@ class StartupRegistrationTests(unittest.TestCase):
             args = startup.launch_arguments()
         self.assertEqual(args, [str(self.root / "Program Files" / "ImageDesk.exe"), "-m", "imagedesk", "--autostart"])
 
+    def test_appimage_startup_uses_persistent_package_path(self) -> None:
+        appimage = self.root / "Applications" / "ImageDesk.AppImage"
+        appimage.parent.mkdir()
+        appimage.touch()
+        with (
+            mock.patch.object(startup.sys, "platform", "linux"),
+            mock.patch.dict("os.environ", {"APPIMAGE": str(appimage)}),
+        ):
+            self.assertEqual(startup.launch_arguments(), [str(appimage.resolve()), "--autostart"])
+
     def test_windows_enable_uses_hkcu_run_with_windows_quoting_and_is_idempotent(self) -> None:
         values: dict[str, str] = {"Unrelated": "keep"}
         key = mock.MagicMock()
