@@ -22,8 +22,11 @@ def main() -> int:
     settings_path = config_file_path()
     config = load_config(settings_path)
     window = MainWindow(config, settings_path)
-    window.show()
-    if config.window_maximized:
+    if config.start_minimized:
+        window.showMinimized()
+    else:
+        window.show()
+    if config.window_maximized and not config.start_minimized:
         window.showMaximized()
     exit_code = app.exec()
     window.deleteLater()

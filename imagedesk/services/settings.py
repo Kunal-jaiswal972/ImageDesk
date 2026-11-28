@@ -11,6 +11,20 @@ from imagedesk.core.models.settings import AppConfig
 from imagedesk.core.wallpaper.scheduler import clamp_interval
 
 
+CURRENT_SETTINGS_SCHEMA = 1
+_STRING_FIELDS = (
+    "source_dir", "output_dir", "wallpaper_dir", "last_wallpaper",
+    "background_color", "imagemagick_path",
+)
+_BOOL_FIELDS = (
+    "rotation_enabled", "rotation_paused", "start_immediately",
+    "start_rotation_after_conversion", "minimize_to_tray", "close_to_tray",
+    "show_tray_icon", "start_minimized", "remember_window_geometry",
+    "resume_wallpaper_rotation", "notify_conversion_finished",
+    "notify_conversion_failed", "notify_wallpaper_failed", "window_maximized",
+)
+
+
 def default_config_dir() -> Path:
     """Return a per-user configuration directory without extra dependencies."""
     if sys.platform == "win32":
@@ -26,46 +40,81 @@ def config_file_path() -> Path:
     return default_config_dir() / "settings.json"
 
 
+def _validated_config(raw: dict[str, Any]) -> AppConfig:
+    """Load recognized values independently so one bad field cannot erase others."""
+    allowed = {item.name for item in fields(AppConfig)} - {"extra_settings"}
+    values = {key: value for key, value in raw.items() if key in allowed}
+    config = AppConfig()
+    for name, value in values.items():
+        try:
+            if name in _BOOL_FIELDS:
+                if type(value) is bool:
+                    setattr(config, name, value)
+            elif name in _STRING_FIELDS:
+                if isinstance(value, str):
+                    setattr(config, name, value)
+            elif name in ("window_x", "window_y", "window_width", "window_height"):
+                if value is None or (isinstance(value, int) and not isinstance(value, bool)):
+                    setattr(config, name, value)
+            elif name == "jpeg_quality":
+                if isinstance(value, int) and not isinstance(value, bool):
+                    config.jpeg_quality = max(95, min(100, value))
+            elif name == "interval_minutes":
+                if isinstance(value, int) and not isinstance(value, bool):
+                    config.interval_minutes = clamp_interval(value)
+            elif name == "settings_schema_version":
+                if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= CURRENT_SETTINGS_SCHEMA:
+                    config.settings_schema_version = value
+        except (TypeError, ValueError, OverflowError):
+            continue
+    config.settings_schema_version = CURRENT_SETTINGS_SCHEMA
+    config.extra_settings = {
+        key: value for key, value in raw.items()
+        if key not in allowed and key != "extra_settings"
+    }
+    return config
+
+
+def migrate_settings(raw: dict[str, Any]) -> dict[str, Any]:
+    """Upgrade known settings schemas while leaving existing preference keys intact."""
+    migrated = dict(raw)
+    version = migrated.get("settings_schema_version", 0)
+    if not isinstance(version, int) or isinstance(version, bool) or version < 0:
+        version = 0
+    # Schema 1 adds app-level behavior and notification preferences. Dataclass
+    # defaults supply these when absent; split the former combined tray setting
+    # so legacy users retain their previous close-to-tray choice.
+    if version < 1:
+        if "close_to_tray" not in migrated:
+            legacy_tray = migrated.get("minimize_to_tray", AppConfig.minimize_to_tray)
+            migrated["close_to_tray"] = legacy_tray if type(legacy_tray) is bool else AppConfig.close_to_tray
+        migrated["settings_schema_version"] = 1
+    return migrated
+
+
 def load_config(path: Path | None = None) -> AppConfig:
     path = path or config_file_path()
     try:
-        raw: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError, OSError, TypeError):
         return AppConfig()
-
-    if not isinstance(raw, dict):
-        return AppConfig()
-    allowed = {field.name for field in fields(AppConfig)}
-    values = {key: value for key, value in raw.items() if key in allowed}
-    try:
-        config = AppConfig(**values)
-        for name in ("source_dir", "output_dir", "wallpaper_dir", "last_wallpaper", "background_color", "imagemagick_path"):
-            value = getattr(config, name)
-            if not isinstance(value, str):
-                setattr(config, name, str(value) if value is not None else "")
-        config.interval_minutes = clamp_interval(config.interval_minutes)
-        config.jpeg_quality = max(95, min(100, int(config.jpeg_quality)))
-        config.rotation_enabled = bool(config.rotation_enabled)
-        config.rotation_paused = bool(config.rotation_paused)
-        config.start_immediately = bool(config.start_immediately)
-        config.start_rotation_after_conversion = bool(config.start_rotation_after_conversion)
-        config.minimize_to_tray = bool(config.minimize_to_tray)
-        for name in ("window_x", "window_y", "window_width", "window_height"):
-            value = getattr(config, name)
-            if isinstance(value, bool) or not isinstance(value, int):
-                setattr(config, name, None)
-        config.window_maximized = bool(config.window_maximized)
-        return config
-    except (TypeError, ValueError):
-        return AppConfig()
+    return _validated_config(migrate_settings(raw)) if isinstance(raw, dict) else AppConfig()
 
 
 def save_config(config: AppConfig, path: Path | None = None) -> None:
     path = path or config_file_path()
     path.parent.mkdir(parents=True, exist_ok=True)
+    values = asdict(config)
+    extras = values.pop("extra_settings", {})
+    values.update({key: value for key, value in extras.items() if key not in values})
+    values["settings_schema_version"] = CURRENT_SETTINGS_SCHEMA
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(
-        json.dumps(asdict(config), indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    temporary.write_text(json.dumps(values, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(temporary, path)
+
+
+def reset_config(path: Path | None = None) -> AppConfig:
+    """Persist and return defaults; caller must obtain explicit user confirmation."""
+    config = AppConfig()
+    save_config(config, path)
+    return config

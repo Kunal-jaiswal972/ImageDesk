@@ -7,7 +7,7 @@ from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import QColorDialog, QFileDialog, QLineEdit, QMessageBox
 
 from imagedesk.services.imagemagick import find_magick
-from imagedesk.services.settings import save_config
+from imagedesk.services.settings import reset_config, save_config
 from imagedesk.ui.workers.qt_workers import ImageMagickCheckWorker
 
 IMAGEMAGICK_DOCUMENTATION_URL = "https://imagemagick.org/script/download.php"
@@ -26,7 +26,15 @@ class SettingsMixin:
         self.interval_spin.setValue(self.config.interval_minutes)
         index = self.start_mode_combo.findData(self.config.start_immediately)
         self.start_mode_combo.setCurrentIndex(max(index, 0))
-        self.tray_checkbox.setChecked(self.config.minimize_to_tray)
+        self.minimize_to_tray_checkbox.setChecked(self.config.minimize_to_tray)
+        self.close_to_tray_checkbox.setChecked(self.config.close_to_tray)
+        self.show_tray_icon_checkbox.setChecked(self.config.show_tray_icon)
+        self.start_minimized_checkbox.setChecked(self.config.start_minimized)
+        self.remember_geometry_checkbox.setChecked(self.config.remember_window_geometry)
+        self.resume_rotation_checkbox.setChecked(self.config.resume_wallpaper_rotation)
+        self.notify_conversion_finished_checkbox.setChecked(self.config.notify_conversion_finished)
+        self.notify_conversion_failed_checkbox.setChecked(self.config.notify_conversion_failed)
+        self.notify_wallpaper_failed_checkbox.setChecked(self.config.notify_wallpaper_failed)
         self._on_use_output_toggled(self.use_output_checkbox.isChecked())
         if self.config.last_wallpaper and Path(self.config.last_wallpaper).is_file():
             self.current_wallpaper_label.setText(self.config.last_wallpaper)
@@ -42,9 +50,18 @@ class SettingsMixin:
         self.config.wallpaper_dir = "" if self.use_output_checkbox.isChecked() else self.wallpaper_edit.text().strip()
         self.config.interval_minutes = self.interval_spin.value()
         self.config.start_immediately = bool(self.start_mode_combo.currentData())
-        self.config.minimize_to_tray = self.tray_checkbox.isChecked()
+        self.config.minimize_to_tray = self.minimize_to_tray_checkbox.isChecked()
+        self.config.close_to_tray = self.close_to_tray_checkbox.isChecked()
+        self.config.show_tray_icon = self.show_tray_icon_checkbox.isChecked()
+        self.config.start_minimized = self.start_minimized_checkbox.isChecked()
+        self.config.remember_window_geometry = self.remember_geometry_checkbox.isChecked()
+        self.config.resume_wallpaper_rotation = self.resume_rotation_checkbox.isChecked()
+        self.config.notify_conversion_finished = self.notify_conversion_finished_checkbox.isChecked()
+        self.config.notify_conversion_failed = self.notify_conversion_failed_checkbox.isChecked()
+        self.config.notify_wallpaper_failed = self.notify_wallpaper_failed_checkbox.isChecked()
         try:
-            self._save_window_geometry()
+            if self.config.remember_window_geometry:
+                self._save_window_geometry()
             save_config(self.config, self.config_path)
         except OSError as exc:
             self.app_status.setText(f"Could not save settings: {exc}")
@@ -70,11 +87,17 @@ class SettingsMixin:
             self.magick_edit.setText(file_name)
             self._save_widget_settings()
 
+    def _set_magick_checking(self, checking: bool) -> None:
+        self.recheck_magick_button.setEnabled(not checking)
+        self.recheck_magick_button.setText("Checking…" if checking else "Recheck availability")
+        self.magick_loader.setVisible(checking)
+        if checking:
+            self.magick_status_indicator.set_state("running", "Checking ImageMagick…")
+            self.magick_status_label.setToolTip("")
+            self.magick_docs_button.hide()
+
     def _queue_magick_check(self, _value: str = "") -> None:
-        self.magick_status_indicator.set_state("running", "Checking ImageMagick…")
-        self.magick_status_label.setToolTip("")
-        self.magick_loader.show()
-        self.magick_docs_button.hide()
+        self._set_magick_checking(True)
         self.magick_check_timer.start()
 
     def _start_magick_check(self) -> None:
@@ -92,6 +115,9 @@ class SettingsMixin:
         ) -> None:
         if hint != self.magick_edit.text().strip():
             return
+        executable = find_magick(hint)
+        self.magick_edit.setToolTip(f"Resolved executable: {executable}" if executable else "No executable detected")
+        self.magick_resolved_path_label.setText(f"Detected executable path: {executable or 'Unavailable'}")
         self.magick_loader.hide()
         self.magick_docs_button.setVisible(not available)
         if available:
@@ -103,6 +129,7 @@ class SettingsMixin:
             version_text = version_text.split()[0] if version_text else "available"
             self.magick_status_indicator.set_state("success", f"ImageMagick ready · version {version_text}")
             self.magick_status_label.setToolTip(version)
+            self.magick_version_label.setText(f"Detected version: {version_text}")
         else:
             missing = not find_magick(hint)
             status = (
@@ -110,7 +137,55 @@ class SettingsMixin:
             )
             self.magick_status_indicator.set_state("warning", status)
             self.magick_status_label.setToolTip(error or "Select a valid ImageMagick executable.")
+            self.magick_version_label.setText("Detected version: unavailable")
         self.refresh_activity()
+
+    def _recheck_magick(self) -> None:
+        self.magick_check_timer.stop()
+        self._set_magick_checking(True)
+        self._start_magick_check()
+
+    def _open_settings_folder(self) -> None:
+        self._open_folder(self.config_path.parent)
+
+    def _open_logs_folder(self) -> None:
+        self._open_folder(self.config_path.parent)
+
+    def _open_folder(self, folder: Path) -> None:
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            opened = QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder.resolve())))
+        except OSError as exc:
+            self.app_status.setText(f"Could not open folder: {exc}")
+            return
+        if not opened:
+            self.app_status.setText(f"Could not open folder: {folder}")
+
+    def _reset_preferences(self) -> None:
+        answer = QMessageBox.question(
+            self, "Reset application preferences",
+            "Reset all application preferences to their defaults? This cannot be undone.",
+            QMessageBox.StandardButton.Reset | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Reset:
+            return
+        try:
+            self.config = reset_config(self.config_path)
+        except OSError as exc:
+            self.app_status.setText(f"Could not reset preferences: {exc}")
+            return
+        self.timer.stop()
+        self.rotation_paused = False
+        self._loading_widgets = True
+        self._load_widgets_from_config()
+        self._loading_widgets = False
+        self._restore_window_geometry()
+        if self.tray:
+            self.tray.setVisible(self.config.show_tray_icon)
+        self._queue_magick_check()
+        self._update_rotation_controls()
+        self.app_status.setText("Application preferences reset to defaults.")
 
     def _on_magick_check_finished(self, worker: ImageMagickCheckWorker) -> None:
         if self.magick_check_worker is worker:
@@ -118,6 +193,8 @@ class SettingsMixin:
         worker.deleteLater()
         if worker.executable_hint != self.magick_edit.text().strip():
             self._queue_magick_check()
+        else:
+            self._set_magick_checking(False)
 
     def _open_magick_documentation(self) -> None:
         if not QDesktopServices.openUrl(QUrl(IMAGEMAGICK_DOCUMENTATION_URL)):
@@ -133,7 +210,10 @@ class SettingsMixin:
     def _on_interval_changed(self, minutes: int) -> None:
         self.config.interval_minutes = minutes
         self._update_rotation_controls()
-        self._save_widget_settings()
+        try:
+            save_config(self.config, self.config_path)
+        except OSError as exc:
+            self.app_status.setText(f"Could not save interval: {exc}")
 
     def _sync_output_wallpaper_folder(self, value: str) -> None:
         if hasattr(self, "use_output_checkbox") and self.use_output_checkbox.isChecked():

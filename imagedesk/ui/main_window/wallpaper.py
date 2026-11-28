@@ -13,6 +13,11 @@ class WallpaperMixin:
     def _restore_rotation(self) -> None:
         if not self.config.rotation_enabled:
             return
+        if not self.config.resume_wallpaper_rotation:
+            self.rotation_paused = True
+            self.rotation_status.setText("Automatic wallpaper rotation resume is disabled.")
+            self._update_rotation_controls()
+            return
         if not Path(self.config.effective_wallpaper_dir).is_dir():
             self.rotation_status.setText(
                 "Rotation is enabled but the wallpaper folder is unavailable. Choose a valid folder and press Start."
@@ -106,7 +111,11 @@ class WallpaperMixin:
         self.rotation_status.setText(f"Rotation interval changed to {minutes} minute(s).")
         self.app_status.setText(f"Next wallpaper change in {minutes} minute(s).")
         self._update_rotation_controls()
-        self._save_rotation_settings()
+
+    def cancel_interval_change(self) -> None:
+        if not self.timer.isActive() or self.rotation_paused:
+            return
+        self.interval_spin.setValue(self.timer.interval() // 60_000)
 
     def change_wallpaper_now(self, silent: bool = False, automatic: bool = False) -> None:
         if self.wallpaper_worker and self.wallpaper_worker.isRunning():
@@ -147,12 +156,12 @@ class WallpaperMixin:
                 return
             if automatic:
                 self._wallpaper_failure_notified = True
-            if self.tray and self.tray.isVisible():
+            if automatic and self.notify_wallpaper_failed_checkbox.isChecked() and self.tray and self.tray.isVisible():
                 self.tray.showMessage(
                     "Wallpaper change failed", error[:900],
                     QSystemTrayIcon.MessageIcon.Warning, 6000,
                 )
-            elif self.isVisible():
+            elif not automatic and self.isVisible():
                 QMessageBox.warning(self, "Could not change wallpaper", error)
             return
         self._wallpaper_failure_notified = False
@@ -190,12 +199,7 @@ class WallpaperMixin:
         active_minutes = self.timer.interval() // 60_000 if self.timer.isActive() else None
         pending = running and active_minutes != self.interval_spin.value()
         self.apply_interval_button.setEnabled(pending)
-        self.pending_interval_label.setVisible(pending)
-        if pending:
-            self.pending_interval_label.setText(
-                f"Selected: {self.interval_spin.value()} min. Running timer: {active_minutes} min "
-                "until you apply the change."
-            )
+        self.cancel_interval_button.setEnabled(pending)
 
     def _refresh_next_change(self) -> None:
         if not self.config.rotation_enabled:

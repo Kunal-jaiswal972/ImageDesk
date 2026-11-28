@@ -68,6 +68,7 @@ def application_stylesheet() -> str:
         QFrame#sectionCard { background: $section; border: 1px solid $border; border-radius: $radius_section; }
         QLabel#sectionTitle { font-size: $section_title_size; font-weight: 600; }
         QLabel#appTitle { font-size: $app_title_size; font-weight: 650; }
+        QLabel#settingsTitle { font-size: $settings_title_size; font-weight: 650; }
         QLabel#appSubtitle, QLabel[secondary="true"] { color: $muted; }
         QLabel#folderError { color: $error; font-size: 12px; }
         QPushButton {
@@ -142,6 +143,7 @@ def application_stylesheet() -> str:
         "radius_small": f"{RADII['small']}px",
         "control_text_height": f"{CONTROL_HEIGHT - 14}px",
         "section_title_size": f"{TYPOGRAPHY['section_title']}px",
+        "settings_title_size": "19px",
         "app_title_size": f"{TYPOGRAPHY['app_title']}px",
     }
     for name, value in sorted(tokens.items(), key=lambda item: len(item[0]), reverse=True):

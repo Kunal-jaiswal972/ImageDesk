@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QSize, QTimer
+from PySide6.QtCore import QEvent, QRect, QSize, QTimer
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QApplication,
@@ -147,7 +147,7 @@ class MainWindow(
             "wallpaper_browse_button": (self.wallpaper_page, "wallpaper_browse_button"),
             "interval_spin": (self.wallpaper_page, "interval_spin"),
             "apply_interval_button": (self.wallpaper_page, "apply_interval_button"),
-            "pending_interval_label": (self.wallpaper_page, "pending_interval_label"),
+            "cancel_interval_button": (self.wallpaper_page, "cancel_interval_button"),
             "start_mode_combo": (self.wallpaper_page, "start_mode_combo"),
             "start_button": (self.wallpaper_page, "start_button"),
             "pause_button": (self.wallpaper_page, "pause_button"),
@@ -158,8 +158,23 @@ class MainWindow(
             "current_wallpaper_label": (self.wallpaper_page, "current_wallpaper_label"),
             "rotation_status": (self.wallpaper_page, "rotation_status"),
             "next_change_label": (self.wallpaper_page, "next_change_label"),
-            "tray_checkbox": (self.settings_page, "tray_checkbox"),
+            "minimize_to_tray_checkbox": (self.settings_page, "minimize_to_tray_checkbox"),
+            "close_to_tray_checkbox": (self.settings_page, "close_to_tray_checkbox"),
+            "show_tray_icon_checkbox": (self.settings_page, "show_tray_icon_checkbox"),
+            "start_minimized_checkbox": (self.settings_page, "start_minimized_checkbox"),
+            "remember_geometry_checkbox": (self.settings_page, "remember_geometry_checkbox"),
+            "resume_rotation_checkbox": (self.settings_page, "resume_rotation_checkbox"),
+            "notify_conversion_finished_checkbox": (self.settings_page, "notify_conversion_finished_checkbox"),
+            "notify_conversion_failed_checkbox": (self.settings_page, "notify_conversion_failed_checkbox"),
+            "notify_wallpaper_failed_checkbox": (self.settings_page, "notify_wallpaper_failed_checkbox"),
             "magick_edit": (self.settings_page, "magick_edit"),
+            "magick_resolved_path_label": (self.settings_page, "magick_resolved_path_label"),
+            "magick_version_label": (self.settings_page, "magick_version_label"),
+            "recheck_magick_button": (self.settings_page, "recheck_magick_button"),
+            "settings_folder_button": (self.settings_page, "settings_folder_button"),
+            "logs_folder_button": (self.settings_page, "logs_folder_button"),
+            "reset_preferences_button": (self.settings_page, "reset_preferences_button"),
+            "settings_version_label": (self.settings_page, "version_label"),
             "magick_status_label": (self.settings_page, "magick_status_label"),
             "magick_status_indicator": (self.settings_page, "magick_status_indicator"),
             "magick_loader": (self.settings_page, "magick_loader"),
@@ -199,8 +214,21 @@ class MainWindow(
         self.stop_button.clicked.connect(self.stop_rotation)
         self.change_now_button.clicked.connect(self.change_wallpaper_now)
         self.apply_interval_button.clicked.connect(self.apply_interval_change)
+        self.cancel_interval_button.clicked.connect(self.cancel_interval_change)
         self.settings_page.magick_button.clicked.connect(self._browse_magick)
         self.magick_docs_button.clicked.connect(self._open_magick_documentation)
+        self.recheck_magick_button.clicked.connect(self._recheck_magick)
+        self.settings_folder_button.clicked.connect(self._open_settings_folder)
+        self.logs_folder_button.clicked.connect(self._open_logs_folder)
+        self.reset_preferences_button.clicked.connect(self._reset_preferences)
+        for checkbox in (
+            self.minimize_to_tray_checkbox, self.close_to_tray_checkbox,
+            self.show_tray_icon_checkbox, self.start_minimized_checkbox,
+            self.remember_geometry_checkbox, self.resume_rotation_checkbox,
+            self.notify_conversion_finished_checkbox, self.notify_conversion_failed_checkbox,
+            self.notify_wallpaper_failed_checkbox,
+        ):
+            checkbox.toggled.connect(self._on_application_setting_changed)
         self.activity_page.refresh_button.clicked.connect(self.refresh_activity)
         self.tabs.currentChanged.connect(lambda _index: self.refresh_activity())
 
@@ -216,6 +244,10 @@ class MainWindow(
         self.setCentralWidget(root)
 
     def _restore_window_geometry(self) -> None:
+        if not self.config.remember_window_geometry:
+            self.setMinimumSize(self.MINIMUM_WIDTH, self.MINIMUM_HEIGHT)
+            self.resize(self.INITIAL_WIDTH, self.INITIAL_HEIGHT)
+            return
         screens = QApplication.screens()
         primary = QApplication.primaryScreen() or (screens[0] if screens else None)
         if primary is None:
@@ -309,3 +341,18 @@ class MainWindow(
         self.tray_controller.change_wallpaper_requested.connect(self.change_wallpaper_now)
         self.tray_controller.toggle_rotation_requested.connect(self._tray_toggle_rotation)
         self.tray_controller.exit_requested.connect(self.exit_app)
+        if self.tray:
+            self.tray.setVisible(self.config.show_tray_icon)
+
+    def _on_application_setting_changed(self, _checked: bool) -> None:
+        if getattr(self, "_loading_widgets", False):
+            return
+        if self.tray:
+            self.tray.setVisible(self.show_tray_icon_checkbox.isChecked())
+        self._save_widget_settings()
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt API name
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and self.isMinimized():
+            if self.minimize_to_tray_checkbox.isChecked() and self.tray and self.tray.isVisible():
+                QTimer.singleShot(0, self.hide)

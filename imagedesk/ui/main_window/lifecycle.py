@@ -42,7 +42,7 @@ class LifecycleMixin:
         QApplication.quit()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API name
-        if not self.exit_requested and self.tray and self.tray.isVisible() and self.tray_checkbox.isChecked():
+        if not self.exit_requested and self.tray and self.tray.isVisible() and self.close_to_tray_checkbox.isChecked():
             self._save_widget_settings()
             self.hide()
             self.tray.showMessage(
@@ -108,9 +108,6 @@ class LifecycleMixin:
                 QMessageBox.warning(self, "Wallpaper operation still running", "The wallpaper operation has not stopped yet.")
                 return False
         self.timer.stop()
-        self.config.rotation_enabled = False
-        self.config.rotation_paused = False
-        self.rotation_paused = False
         self._save_widget_settings()
         self._shutdown_prepared = True
         return True

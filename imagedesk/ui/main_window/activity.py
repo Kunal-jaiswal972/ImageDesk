@@ -61,6 +61,7 @@ class ActivityMixin:
         except importlib.metadata.PackageNotFoundError:
             version = "1.0.0"
         self.version_label.setText(f"ImageDesk version: {version}")
+        self.settings_version_label.setText(f"ImageDesk version: {version}")
         history_sections = (
             (self.activity_page.conversion_section, self.conversion_history),
             (self.activity_page.wallpaper_section, self.wallpaper_history),

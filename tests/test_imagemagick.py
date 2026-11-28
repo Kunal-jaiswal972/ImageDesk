@@ -3,10 +3,17 @@ import unittest
 from pathlib import Path
 from unittest import mock
 from imagedesk.core.conversion.converter import preflight_output
-from imagedesk.services.imagemagick import build_convert_command, build_subprocess_options, run_image_command
+from imagedesk.services.imagemagick import build_convert_command, build_subprocess_options, find_magick, run_image_command
 from imagedesk.ui.workers.qt_workers import ImageMagickCheckWorker
 
 class ImageMagickCommandTests(unittest.TestCase):
+    def test_explicit_imagemagick_path_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            executable = Path(temp) / "magick.exe"
+            executable.write_text("binary placeholder", encoding="utf-8")
+            self.assertEqual(find_magick(str(executable)), str(executable.resolve()))
+            self.assertIsNone(find_magick(str(Path(temp) / "missing.exe")))
+
     def test_command_uses_safe_argument_list_and_first_frame(self) -> None:
         source = Path("/tmp/folder with spaces/animation file.gif")
         destination = Path("/tmp/output folder/1.jpg")

@@ -7,6 +7,7 @@ from PySide6.QtCore import QRect, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 from imagedesk.core.models.settings import AppConfig
+from imagedesk.services.settings import load_config
 from imagedesk.ui.main_window import MainWindow
 from imagedesk.ui.pages.activity_page import ActivityPage
 from imagedesk.ui.pages.converter_page import ConverterPage
@@ -189,6 +190,26 @@ class PageAndMainWindowTests(QtTestCase):
             pages[3].conversion_history.horizontalScrollBarPolicy(),
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
         )
+        self.assertFalse(pages[2].startup_group.isHidden())
+        self.assertFalse(pages[2].notifications_group.isHidden())
+        self.assertFalse(pages[2].launch_startup_status.isEnabled())
+
+    def test_application_preferences_save_immediately_and_reset(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "settings.json"
+            window = MainWindow(AppConfig(minimize_to_tray=False), path)
+            window.close_to_tray_checkbox.setChecked(False)
+            saved = load_config(path)
+            self.assertFalse(saved.close_to_tray)
+            window.notify_conversion_finished_checkbox.setChecked(True)
+            self.assertTrue(load_config(path).notify_conversion_finished)
+            with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Reset):
+                window._reset_preferences()
+            reset = load_config(path)
+            self.assertTrue(reset.close_to_tray)
+            self.assertFalse(reset.notify_conversion_finished)
+            window.deleteLater()
+            self.app.processEvents()
 
     def test_main_window_connects_worker_progress_to_extracted_panel(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

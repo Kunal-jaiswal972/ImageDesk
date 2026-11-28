@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtWidgets import QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QSystemTrayIcon
 
 from imagedesk.core.models.conversion import ConversionResult
 from imagedesk.services.logging import write_conversion_failures
@@ -36,20 +36,13 @@ class ConversionResultsMixin:
             log_path = write_conversion_failures(result, self.config_path.parent)
             sample = '\n'.join((f'• {Path(name).name}: {error[:180]}' for name, error in result.failures[:4]))
             message = f'Converted {result.converted} of {result.discovered} images. {result.failed} image(s) failed.\n\n{sample}\n\nFull error details: {log_path}'
-            if self.isVisible():
-                QMessageBox.warning(self, 'Conversion finished with errors', message)
-            elif self.tray:
+            if self.notify_conversion_failed_checkbox.isChecked() and self.tray and self.tray.isVisible():
                 self.tray.showMessage('Conversion finished with errors', message[:900], QSystemTrayIcon.MessageIcon.Warning, 6000)
         elif result.error:
-            if self.isVisible():
-                QMessageBox.critical(self, 'Conversion could not be completed', result.error)
-            elif self.tray:
+            if self.notify_conversion_failed_checkbox.isChecked() and self.tray and self.tray.isVisible():
                 self.tray.showMessage('Conversion could not be completed', result.error[:900], QSystemTrayIcon.MessageIcon.Warning, 6000)
         else:
-            message = f'Discovered: {result.discovered}\nConverted: {result.converted}\nFailed: {result.failed}\n\nOutput folder:\n{result.output_dir}'
-            if self.isVisible():
-                QMessageBox.information(self, 'Conversion complete', message)
-            elif self.tray:
+            if self.notify_conversion_finished_checkbox.isChecked() and self.tray and self.tray.isVisible():
                 self.tray.showMessage('Conversion complete', f'Converted {result.converted} image(s).', QSystemTrayIcon.MessageIcon.Information, 4000)
         if result.converted > 0 and self.auto_start_checkbox.isChecked():
             self.use_output_checkbox.setChecked(True)
