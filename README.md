@@ -11,6 +11,15 @@ ImageDesk is a small desktop utility that combines batch image conversion with r
 
 ## Features
 
+### Four-tab desktop interface
+
+- **Converter** keeps source and output folders, JPEG quality, transparency background, batch replacement, cancellation, and live progress together.
+- **Wallpaper** contains the wallpaper source, interval and start behavior, rotation controls, current wallpaper preview, and next-change status.
+- **Settings** contains the global tray preference and ImageMagick executable configuration.
+- **Activity** shows recorded conversion sessions and wallpaper changes alongside recent conversion errors and diagnostic status.
+- Activity records are appended to `activity.jsonl` in the application configuration directory. Existing conversion failures continue to use `conversion-errors.log`.
+- The tab pages retain their widgets while hidden; conversion workers, wallpaper workers, and the rotation timer remain owned by the main window and continue while navigating.
+
 ### Batch conversion
 
 - Recursively scans supported image extensions, in natural filename order.
