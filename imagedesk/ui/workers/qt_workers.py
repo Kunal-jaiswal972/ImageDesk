@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QThread, Signal
+
+from imagedesk.core.conversion.converter import convert_batch, preflight_output
+from imagedesk.core.conversion.scanner import enumerate_images
+from imagedesk.core.models.conversion import ConversionResult
+from imagedesk.core.wallpaper.selector import choose_random_image, enumerate_wallpapers
+from imagedesk.services.wallpaper.factory import create_wallpaper_service
+
+
+class ScanWorker(QThread):
+    completed = Signal(object, object, object, str, bool)
+
+    def __init__(self, source_dir: str, output_dir: str) -> None:
+        super().__init__()
+        self.source_dir = source_dir
+        self.output_dir = output_dir
+        self.cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self.cancel_event.set()
+
+    def run(self) -> None:
+        try:
+            images = enumerate_images(
+                self.source_dir,
+                exclude_dirs=[self.output_dir],
+                cancel_event=self.cancel_event,
+            )
+            if self.cancel_event.is_set():
+                self.completed.emit([], [], [], "", True)
+                return
+            previous, collisions = preflight_output(self.output_dir, len(images))
+        except Exception as exc:
+            self.completed.emit([], [], [], str(exc), False)
+        else:
+            self.completed.emit(images, previous, collisions, "", False)
+
+
+class ConversionWorker(QThread):
+    progress = Signal(int, int, str, int, int)
+    completed = Signal(object)
+
+    def __init__(
+        self,
+        images: list[Path],
+        source_dir: str,
+        output_dir: str,
+        executable: str,
+        background_color: str,
+        quality: int,
+        allow_replace_previous: bool,
+    ) -> None:
+        super().__init__()
+        self.images = images
+        self.source_dir = source_dir
+        self.output_dir = output_dir
+        self.executable = executable
+        self.background_color = background_color
+        self.quality = quality
+        self.allow_replace_previous = allow_replace_previous
+        self.cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self.cancel_event.set()
+
+    def run(self) -> None:
+        result = convert_batch(
+            images=self.images,
+            source_dir=self.source_dir,
+            output_dir=self.output_dir,
+            executable=self.executable,
+            background_color=self.background_color,
+            quality=self.quality,
+            allow_replace_previous=self.allow_replace_previous,
+            cancel_event=self.cancel_event,
+            progress=lambda *args: self.progress.emit(*args),
+        )
+        self.completed.emit(result)
+
+
+class WallpaperWorker(QThread):
+    completed = Signal(str, str)
+
+    def __init__(self, folder: str, previous: str = "") -> None:
+        super().__init__()
+        self.folder = folder
+        self.previous = previous
+
+    def run(self) -> None:
+        try:
+            images = enumerate_wallpapers(self.folder)
+            selected = choose_random_image(images, self.previous)
+            if selected is None:
+                raise RuntimeError(f"No supported images were found in: {self.folder}")
+            create_wallpaper_service().set_wallpaper(selected)
+        except Exception as exc:
+            self.completed.emit("", str(exc))
+        else:
+            self.completed.emit(str(selected), "")

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "imagedesk"
+version = "1.0.0"
+description = "Batch ImageMagick conversion and automatic desktop wallpaper changer"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PySide6>=6.7,<7"]
+
+[project.scripts]
+imagedesk = "imagedesk.application:main"
+
+[tool.setuptools.packages.find]
+include = ["imagedesk*"]
