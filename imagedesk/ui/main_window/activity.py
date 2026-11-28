@@ -44,6 +44,8 @@ class ActivityMixin:
                     self.error_history.addItem(f"{at}  ·  Conversion: {item['error']}")
             elif item.get("kind") == "wallpaper":
                 self.wallpaper_history.addItem(f"{at}  ·  {item.get('path', '')}")
+            elif item.get("kind") == "wallpaper_error":
+                self.error_history.addItem(f"{at}  ·  Wallpaper: {item.get('error', '')}")
         error_log = self.config_path.parent / "conversion-errors.log"
         if error_log.is_file():
             try:

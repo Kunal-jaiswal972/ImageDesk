@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import QColorDialog, QFileDialog, QLineEdit, QMessageBox
 
-from imagedesk.core.wallpaper.scheduler import interval_milliseconds
 from imagedesk.services.imagemagick import find_magick
 from imagedesk.services.settings import save_config
 from imagedesk.ui.workers.qt_workers import ImageMagickCheckWorker
@@ -46,6 +44,7 @@ class SettingsMixin:
         self.config.start_immediately = bool(self.start_mode_combo.currentData())
         self.config.minimize_to_tray = self.tray_checkbox.isChecked()
         try:
+            self._save_window_geometry()
             save_config(self.config, self.config_path)
         except OSError as exc:
             self.app_status.setText(f"Could not save settings: {exc}")
@@ -133,10 +132,7 @@ class SettingsMixin:
 
     def _on_interval_changed(self, minutes: int) -> None:
         self.config.interval_minutes = minutes
-        if self.config.rotation_enabled and not self.rotation_paused:
-            self.timer.start(interval_milliseconds(minutes))
-            self.rotation_due_at = datetime.now().astimezone().timestamp() + minutes * 60
-            self._refresh_next_change()
+        self._update_rotation_controls()
         self._save_widget_settings()
 
     def _sync_output_wallpaper_folder(self, value: str) -> None:

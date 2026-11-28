@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QRect, QSize, QTimer
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QApplication,
     QLabel,
     QMainWindow,
     QPushButton,
@@ -50,6 +51,12 @@ class MainWindow(
     LifecycleMixin,
     QMainWindow,
 ):
+    INITIAL_WIDTH = 1100
+    INITIAL_HEIGHT = 760
+    MINIMUM_WIDTH = 900
+    MINIMUM_HEIGHT = 520
+    INITIAL_SCREEN_FRACTION = 0.8
+
     def __init__(self, config: AppConfig, config_path: Path) -> None:
         super().__init__()
         self.config_path = config_path
@@ -61,6 +68,8 @@ class MainWindow(
         self.pending_conversion: dict[str, object] | None = None
         self.rotation_paused = False
         self.rotation_due_at = None
+        self._wallpaper_failure_notified = False
+        self._wallpaper_change_automatic = False
         self.exit_requested = False
         self._shutdown_prepared = False
         self.magick_check_timer = QTimer(self)
@@ -68,11 +77,12 @@ class MainWindow(
         self.magick_check_timer.setInterval(350)
         self.magick_check_timer.timeout.connect(self._start_magick_check)
         self.timer = QTimer(self)
-        self.timer.timeout.connect(self.change_wallpaper_now)
+        self.timer.timeout.connect(lambda: self.change_wallpaper_now(automatic=True))
         self.activity_timer = QTimer(self)
         self.activity_timer.setInterval(1000)
         self.activity_timer.timeout.connect(self._refresh_next_change)
         self._build_ui()
+        self._restore_window_geometry()
         self._create_tray()
         self._loading_widgets = True
         self._load_widgets_from_config()
@@ -87,8 +97,6 @@ class MainWindow(
 
     def _build_ui(self) -> None:
         self.setWindowTitle("ImageDesk")
-        self.setMinimumSize(620, 520)
-        self.resize(900, 720)
         self.setFont(QFont("Segoe UI", TYPOGRAPHY["body"]))
         root = QWidget(self)
         root.setObjectName("appRoot")
@@ -138,6 +146,8 @@ class MainWindow(
             "wallpaper_edit": (self.wallpaper_page, "wallpaper_edit"),
             "wallpaper_browse_button": (self.wallpaper_page, "wallpaper_browse_button"),
             "interval_spin": (self.wallpaper_page, "interval_spin"),
+            "apply_interval_button": (self.wallpaper_page, "apply_interval_button"),
+            "pending_interval_label": (self.wallpaper_page, "pending_interval_label"),
             "start_mode_combo": (self.wallpaper_page, "start_mode_combo"),
             "start_button": (self.wallpaper_page, "start_button"),
             "pause_button": (self.wallpaper_page, "pause_button"),
@@ -188,6 +198,7 @@ class MainWindow(
         self.resume_button.clicked.connect(self.resume_rotation)
         self.stop_button.clicked.connect(self.stop_rotation)
         self.change_now_button.clicked.connect(self.change_wallpaper_now)
+        self.apply_interval_button.clicked.connect(self.apply_interval_change)
         self.settings_page.magick_button.clicked.connect(self._browse_magick)
         self.magick_docs_button.clicked.connect(self._open_magick_documentation)
         self.activity_page.refresh_button.clicked.connect(self.refresh_activity)
@@ -203,6 +214,82 @@ class MainWindow(
         footer.addWidget(self.open_output_button)
         layout.addLayout(footer)
         self.setCentralWidget(root)
+
+    def _restore_window_geometry(self) -> None:
+        screens = QApplication.screens()
+        primary = QApplication.primaryScreen() or (screens[0] if screens else None)
+        if primary is None:
+            self.setMinimumSize(self.MINIMUM_WIDTH, self.MINIMUM_HEIGHT)
+            self.resize(self.INITIAL_WIDTH, self.INITIAL_HEIGHT)
+            return
+
+        saved = self._saved_window_rect()
+        target_screen = next(
+            (screen for screen in screens if saved is not None and screen.availableGeometry().contains(saved)),
+            None,
+        )
+        if target_screen is None:
+            target_screen = primary
+            available = target_screen.availableGeometry()
+            self._set_screen_minimum(available)
+            if saved is None:
+                width, height = self._initial_dimensions(available)
+            else:
+                width = min(max(saved.width(), self.minimumWidth()), available.width())
+                height = min(max(saved.height(), self.minimumHeight()), available.height())
+            self.setGeometry(self._centered_rect(available, width, height))
+            return
+
+        available = target_screen.availableGeometry()
+        self._set_screen_minimum(available)
+        if not self.config.window_maximized and saved.height() >= available.height():
+            width, height = self._initial_dimensions(available)
+            self.setGeometry(self._centered_rect(available, width, height))
+            return
+        width = min(max(saved.width(), self.minimumWidth()), available.width())
+        height = min(max(saved.height(), self.minimumHeight()), available.height())
+        self.setGeometry(QRect(saved.topLeft(), self._bounded_size(width, height, available)))
+
+    def _saved_window_rect(self) -> QRect | None:
+        values = (self.config.window_x, self.config.window_y, self.config.window_width, self.config.window_height)
+        if any(value is None for value in values):
+            return None
+        x, y, width, height = values
+        if width <= 0 or height <= 0:
+            return None
+        return QRect(x, y, width, height)
+
+    def _initial_dimensions(self, available: QRect) -> tuple[int, int]:
+        width = round(available.width() * self.INITIAL_SCREEN_FRACTION)
+        height = round(available.height() * self.INITIAL_SCREEN_FRACTION)
+        return (
+            min(available.width(), self.INITIAL_WIDTH, max(self.minimumWidth(), width)),
+            min(available.height(), self.INITIAL_HEIGHT, max(self.minimumHeight(), height)),
+        )
+
+    def _set_screen_minimum(self, available: QRect) -> None:
+        self.setMinimumSize(min(self.MINIMUM_WIDTH, available.width()), min(self.MINIMUM_HEIGHT, available.height()))
+
+    @staticmethod
+    def _centered_rect(available: QRect, width: int, height: int) -> QRect:
+        return QRect(
+            available.x() + (available.width() - width) // 2,
+            available.y() + (available.height() - height) // 2,
+            width,
+            height,
+        )
+
+    @staticmethod
+    def _bounded_size(width: int, height: int, available: QRect) -> QSize:
+        return QSize(min(width, available.width()), min(height, available.height()))
+
+    def _save_window_geometry(self) -> None:
+        rect = self.normalGeometry() if self.isMaximized() else self.geometry()
+        self.config.window_x = rect.x()
+        self.config.window_y = rect.y()
+        self.config.window_width = rect.width()
+        self.config.window_height = rect.height()
+        self.config.window_maximized = self.isMaximized()
 
     def _scroll_page(self, page: QWidget) -> QScrollArea:
         scroll = QScrollArea()

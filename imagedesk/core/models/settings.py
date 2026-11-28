@@ -19,6 +19,11 @@ class AppConfig:
     imagemagick_path: str = ""
     start_rotation_after_conversion: bool = False
     minimize_to_tray: bool = True
+    window_x: int | None = None
+    window_y: int | None = None
+    window_width: int | None = None
+    window_height: int | None = None
+    window_maximized: bool = False
 
     @property
     def effective_wallpaper_dir(self) -> str:

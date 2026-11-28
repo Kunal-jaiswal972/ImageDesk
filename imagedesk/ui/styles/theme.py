@@ -24,6 +24,10 @@ COLORS = {
     "primary": "#355782",
     "primary_border": "#557cab",
     "primary_hover": "#426a99",
+    "danger": "#73313a",
+    "danger_border": "#a74c58",
+    "danger_hover": "#85404a",
+    "danger_pressed": "#57242c",
     "input_border": "#363d48",
     "selection": "#42618d",
     "progress_track": "#2b3038",
@@ -75,6 +79,19 @@ def application_stylesheet() -> str:
         QPushButton:disabled { color: $disabled_text; background: $disabled_surface; border-color: $disabled_border; }
         QPushButton[variant="primary"] { background: $primary; border-color: $primary_border; font-weight: 600; }
         QPushButton[variant="primary"]:hover { background: $primary_hover; }
+        QPushButton[variant="primary"]:disabled {
+            color: $disabled_text; background: $disabled_surface;
+            border-color: $disabled_border; font-weight: normal;
+        }
+        QPushButton[variant="danger"] {
+            background: $danger; color: $white; border-color: $danger_border; font-weight: 600;
+        }
+        QPushButton[variant="danger"]:hover { background: $danger_hover; }
+        QPushButton[variant="danger"]:pressed { background: $danger_pressed; }
+        QPushButton[variant="danger"]:disabled {
+            color: $disabled_text; background: $disabled_surface;
+            border-color: $disabled_border; font-weight: normal;
+        }
         QLineEdit, QSpinBox, QComboBox, QListWidget {
             background: $control; color: $text; border: 1px solid $input_border;
             border-radius: $radius_small; padding: 6px; selection-background-color: $selection;

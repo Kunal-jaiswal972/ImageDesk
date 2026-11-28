@@ -17,7 +17,10 @@ class LifecycleMixin:
             self.start_rotation()
 
     def show_window(self) -> None:
-        self.showNormal()
+        if self.config.window_maximized:
+            self.showMaximized()
+        else:
+            self.showNormal()
         self.raise_()
         self.activateWindow()
 

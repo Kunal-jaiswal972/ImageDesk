@@ -45,6 +45,24 @@ class IntervalTests(unittest.TestCase):
             save_config(original, path)
             self.assertEqual(load_config(path), original)
 
+    def test_old_settings_default_window_geometry(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "settings.json"
+            path.write_text('{"interval_minutes": 17}', encoding="utf-8")
+            config = load_config(path)
+            self.assertIsNone(config.window_x)
+            self.assertIsNone(config.window_y)
+            self.assertIsNone(config.window_width)
+            self.assertIsNone(config.window_height)
+            self.assertFalse(config.window_maximized)
+
+    def test_window_geometry_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "settings.json"
+            original = AppConfig(window_x=125, window_y=90, window_width=1100, window_height=760, window_maximized=True)
+            save_config(original, path)
+            self.assertEqual(load_config(path), original)
+
     def test_interval_milliseconds_uses_clamped_interval(self) -> None:
         self.assertEqual(interval_milliseconds(0), 60_000)
         self.assertEqual(interval_milliseconds(2), 120_000)

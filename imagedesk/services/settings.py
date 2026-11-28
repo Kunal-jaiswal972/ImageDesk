@@ -50,6 +50,11 @@ def load_config(path: Path | None = None) -> AppConfig:
         config.start_immediately = bool(config.start_immediately)
         config.start_rotation_after_conversion = bool(config.start_rotation_after_conversion)
         config.minimize_to_tray = bool(config.minimize_to_tray)
+        for name in ("window_x", "window_y", "window_width", "window_height"):
+            value = getattr(config, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                setattr(config, name, None)
+        config.window_maximized = bool(config.window_maximized)
         return config
     except (TypeError, ValueError):
         return AppConfig()

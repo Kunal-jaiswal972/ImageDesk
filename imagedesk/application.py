@@ -23,6 +23,8 @@ def main() -> int:
     config = load_config(settings_path)
     window = MainWindow(config, settings_path)
     window.show()
+    if config.window_maximized:
+        window.showMaximized()
     exit_code = app.exec()
     window.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
