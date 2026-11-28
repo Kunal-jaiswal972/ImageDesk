@@ -56,7 +56,9 @@ ImageDesk/
 │   ├── application.py
 │   ├── core/
 │   │   ├── conversion/
-│   │   │   ├── converter.py
+│   │   │   ├── converter/
+│   │   │   │   ├── batch.py
+│   │   │   │   └── manifest.py
 │   │   │   ├── naming.py
 │   │   │   └── scanner.py
 │   │   ├── models/
@@ -76,12 +78,30 @@ ImageDesk/
 │   │       ├── macos.py
 │   │       └── windows.py
 │   └── ui/
-│       ├── main_window.py
+│       ├── main_window/
+│       │   ├── window.py
+│       │   ├── conversion/
+│       │   │   ├── setup.py
+│       │   │   ├── scan.py
+│       │   │   └── results.py
+│       │   ├── wallpaper.py
+│       │   ├── settings.py
+│       │   ├── activity.py
+│       │   └── lifecycle.py
+│       ├── components/
+│       ├── pages/
+│       ├── styles/
 │       ├── tray.py
 │       └── workers/
 │           └── qt_workers.py
 ├── tests/
-│   └── test_core.py
+│   ├── test_scanning.py
+│   ├── test_selection.py
+│   ├── test_settings.py
+│   ├── test_imagemagick.py
+│   ├── test_conversion_integration.py
+│   ├── test_ui_components.py
+│   └── test_ui_pages.py
 ├── run_app.py
 ├── requirements.txt
 ├── requirements-dev.txt
