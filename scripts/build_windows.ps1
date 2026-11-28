@@ -57,6 +57,15 @@ try {
     & $isccPath "/DAppVersion=$version" "/O$projectRoot\dist\release" packaging\windows\installer.iss
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed." }
 
+    $installerPath = Join-Path $projectRoot "dist\release\ImageDesk-Setup.exe"
+    if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
+        throw "Inno Setup completed without producing the expected installer."
+    }
+    $bundlePath = Join-Path $projectRoot "dist\ImageDesk"
+    if (Test-Path -LiteralPath $bundlePath -PathType Container) {
+        Remove-Item -LiteralPath $bundlePath -Recurse -Force
+    }
+
     Write-Host "Build complete: dist\release\ImageDesk-Setup.exe"
 }
 finally {

@@ -12,7 +12,7 @@ from imagedesk.core.wallpaper.scheduler import clamp_interval
 from imagedesk.services.logging import log_exception, log_error
 
 
-CURRENT_SETTINGS_SCHEMA = 1
+CURRENT_SETTINGS_SCHEMA = 2
 _STRING_FIELDS = (
     "source_dir", "output_dir", "wallpaper_dir", "last_wallpaper",
     "background_color", "imagemagick_path",
@@ -91,6 +91,9 @@ def migrate_settings(raw: dict[str, Any]) -> dict[str, Any]:
             legacy_tray = migrated.get("minimize_to_tray", AppConfig.minimize_to_tray)
             migrated["close_to_tray"] = legacy_tray if type(legacy_tray) is bool else AppConfig.close_to_tray
         migrated["settings_schema_version"] = 1
+    if version < 2:
+        migrated["minimize_to_tray"] = False
+        migrated["settings_schema_version"] = 2
     return migrated
 
 

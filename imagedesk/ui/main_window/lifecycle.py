@@ -34,8 +34,25 @@ class LifecycleMixin:
             self.showMaximized()
         else:
             self.showNormal()
+        if getattr(self, "taskbar_controller", None):
+            self.taskbar_controller.initialize()
+            self.taskbar_controller.window_shown(force_restore=True)
         self.raise_()
         self.activateWindow()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt API name
+        if getattr(self, "taskbar_controller", None):
+            if not self.isMinimized():
+                self.taskbar_controller.window_hidden()
+        super().hideEvent(event)
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API name
+        super().showEvent(event)
+        if getattr(self, "_shutdown_prepared", False):
+            return
+        if getattr(self, "taskbar_controller", None):
+            self.taskbar_controller.initialize()
+            self.taskbar_controller.window_shown()
 
     def open_output_folder(self) -> None:
         folder = Path(self.output_edit.text().strip()).expanduser()
@@ -121,6 +138,8 @@ class LifecycleMixin:
                 QMessageBox.warning(self, "Wallpaper operation still running", "The wallpaper operation has not stopped yet.")
                 return False
         self.timer.stop()
+        if getattr(self, "taskbar_controller", None):
+            self.taskbar_controller.cleanup()
         self._save_widget_settings()
         self._shutdown_prepared = True
         return True

@@ -43,8 +43,9 @@ ImageDesk is a small desktop utility that combines batch image conversion with r
 - The Windows/Linux/macOS wallpaper call runs in a worker thread. A timer tick is skipped if a previous wallpaper operation is still running.
 
 ### System tray
+When a system tray is available, minimizing or closing the window hides ImageDesk to the tray by default. The tray menu provides Previous, Pause/Resume, Next, Show ImageDesk and Exit. Turning off the tray preference makes closing the window exit the application.
 
-When a system tray is available, minimizing or closing the window hides ImageDesk to the tray by default. The tray menu provides Show, Change wallpaper now, Pause/Resume and Exit. Turning off the tray preference makes closing the window exit the application.
+On Windows, the taskbar thumbnail toolbar provides the same Previous, Pause/Resume and Next wallpaper actions while the main window is visible. The tray and thumbnail toolbar dispatch to the same wallpaper controller and remain unavailable independently; hiding the window removes the thumbnail toolbar while tray controls continue working.
 
 ## Project structure
 
@@ -189,7 +190,7 @@ Build on the operating system you are packaging for. PyInstaller does not cross-
 | Linux | `bash scripts/build_linux.sh` | `dist/release/ImageDesk.AppImage` |
 | macOS | `bash scripts/build_macos.sh` | `dist/release/ImageDesk.dmg` |
 
-The Windows PyInstaller onedir bundle is kept inside `dist/ImageDesk` for the installer step. A PyInstaller one-file build was considered but not selected: Qt apps still need ImageMagick installed separately, and a native installer provides clearer upgrades, shortcuts, and uninstall behavior.
+The Windows PyInstaller onedir bundle is created temporarily in `dist/ImageDesk` for the installer step and removed after Inno Setup successfully creates `dist/release/ImageDesk-Setup.exe`. A PyInstaller one-file build was considered but not selected: Qt apps still need ImageMagick installed separately, and a native installer provides clearer upgrades, shortcuts, and uninstall behavior.
 
 The Windows build requires Inno Setup 6 (`ISCC.exe`) as well as the Python build requirements. It installs per-user under `%LOCALAPPDATA%\Programs\ImageDesk`, creates a Start Menu shortcut and offers an optional desktop shortcut. Upgrades preserve `%APPDATA%\ImageDesk` settings. Uninstalling from Settings or Windows removes that app data and ImageDesk's installed files/startup registration; converted images and wallpaper source files are retained. Before uninstall, ImageDesk removes only stale `.imgdesk-stage-*` folders in its configured output directory.
 

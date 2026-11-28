@@ -6,7 +6,7 @@ from pathlib import Path
 
 @dataclass(slots=True)
 class AppConfig:
-    settings_schema_version: int = 1
+    settings_schema_version: int = 2
     source_dir: str = ""
     output_dir: str = str(Path.home() / "Pictures" / "ImageDesk")
     wallpaper_dir: str = ""
@@ -19,7 +19,7 @@ class AppConfig:
     jpeg_quality: int = 98
     imagemagick_path: str = ""
     start_rotation_after_conversion: bool = False
-    minimize_to_tray: bool = True
+    minimize_to_tray: bool = False
     close_to_tray: bool = True
     show_tray_icon: bool = True
     start_minimized: bool = False

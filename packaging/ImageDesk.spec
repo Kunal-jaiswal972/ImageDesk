@@ -49,7 +49,15 @@ icon_icns = project_root / "packaging" / "assets" / "icon.icns"
 icon = str(icon_path) if sys.platform == "win32" and icon_path.is_file() else None
 if sys.platform == "darwin" and icon_icns.is_file():
     icon = str(icon_icns)
-bundle_datas = [(str(path), "assets") for path in (icon_path, icon_png, icon_icns) if path.is_file()]
+taskbar_icons = tuple(
+    project_root / "packaging" / "assets" / name
+    for name in ("previous.ico", "pause.ico", "resume.ico", "next.ico")
+)
+bundle_datas = [
+    (str(path), "assets")
+    for path in (icon_path, icon_png, icon_icns, *taskbar_icons)
+    if path.is_file()
+]
 
 
 a = Analysis(

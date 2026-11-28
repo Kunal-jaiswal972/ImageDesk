@@ -35,6 +35,7 @@ from imagedesk.ui.pages.converter_page import ConverterPage
 from imagedesk.ui.pages.settings_page import SettingsPage
 from imagedesk.ui.pages.wallpaper_page import WallpaperPage
 from imagedesk.ui.styles.theme import SPACING, TYPOGRAPHY
+from imagedesk.ui.taskbar import ThumbnailToolbarController
 from imagedesk.ui.tray import SystemTrayController
 from imagedesk.ui.workers.qt_workers import (
     ConversionWorker,
@@ -77,6 +78,11 @@ class MainWindow(
         )
         self._wallpaper_failure_notified = False
         self._wallpaper_change_automatic = False
+        self._wallpaper_history = []
+        self._wallpaper_history_index = -1
+        if config.last_wallpaper and Path(config.last_wallpaper).expanduser().is_file():
+            self._wallpaper_history = [str(Path(config.last_wallpaper).expanduser())]
+            self._wallpaper_history_index = 0
         self.exit_requested = False
         self._shutdown_prepared = False
         self.magick_check_timer = QTimer(self)
@@ -184,6 +190,7 @@ class MainWindow(
             "settings_folder_button": (self.settings_page, "settings_folder_button"),
             "logs_folder_button": (self.settings_page, "logs_folder_button"),
             "reset_preferences_button": (self.settings_page, "reset_preferences_button"),
+            "exit_button": (self.settings_page, "exit_button"),
             "uninstall_button": (self.settings_page, "uninstall_button"),
             "settings_version_label": (self.settings_page, "version_label"),
             "magick_status_label": (self.settings_page, "magick_status_label"),
@@ -232,6 +239,7 @@ class MainWindow(
         self.settings_folder_button.clicked.connect(self._open_settings_folder)
         self.logs_folder_button.clicked.connect(self._open_logs_folder)
         self.reset_preferences_button.clicked.connect(self._reset_preferences)
+        self.exit_button.clicked.connect(self.exit_app)
         self.uninstall_button.clicked.connect(self._uninstall_application)
         self.uninstall_button.setVisible(installed_uninstaller_path() is not None)
         self.launch_startup_checkbox.toggled.connect(self._on_startup_setting_changed)
@@ -348,14 +356,20 @@ class MainWindow(
     def _create_tray(self) -> None:
         self.tray_controller = SystemTrayController(self)
         self.tray = self.tray_controller.icon
+        self.taskbar_controller = ThumbnailToolbarController(self)
         if self.tray is None:
             self.app_status.setText("System tray is unavailable; the app will stay open in the taskbar.")
-            return
-        self.tray_controller.show_requested.connect(self.show_window)
-        self.tray_controller.change_wallpaper_requested.connect(self.change_wallpaper_now)
-        self.tray_controller.toggle_rotation_requested.connect(self._tray_toggle_rotation)
-        self.tray_controller.exit_requested.connect(self.exit_app)
-        self.tray_controller.message_clicked.connect(self.show_window)
+        else:
+            self.tray_controller.show_requested.connect(self.show_window)
+            self.tray_controller.previous_wallpaper_requested.connect(self.previous_wallpaper)
+            self.tray_controller.change_wallpaper_requested.connect(self.next_wallpaper)
+            self.tray_controller.toggle_rotation_requested.connect(self._tray_toggle_rotation)
+            self.tray_controller.exit_requested.connect(self.exit_app)
+            self.tray_controller.message_clicked.connect(self.show_window)
+        self.taskbar_controller.previous_requested.connect(self.previous_wallpaper)
+        self.taskbar_controller.toggle_rotation_requested.connect(self._tray_toggle_rotation)
+        self.taskbar_controller.next_requested.connect(self.next_wallpaper)
+        self.taskbar_controller.prepare()
         if self.tray:
             self.tray.setVisible(self.config.show_tray_icon)
 

@@ -110,17 +110,23 @@ class ImageMagickCheckWorker(QThread):
 class WallpaperWorker(QThread):
     completed = Signal(str, str)
 
-    def __init__(self, folder: str, previous: str = "") -> None:
+    def __init__(self, folder: str, previous: str = "", requested_path: str = "") -> None:
         super().__init__()
         self.folder = folder
         self.previous = previous
+        self.requested_path = requested_path
 
     def run(self) -> None:
         try:
-            images = enumerate_wallpapers(self.folder)
-            selected = choose_random_image(images, self.previous)
-            if selected is None:
-                raise RuntimeError(f"No supported images were found in: {self.folder}")
+            if self.requested_path:
+                selected = Path(self.requested_path).expanduser()
+                if not selected.is_file():
+                    raise RuntimeError(f"The previously selected wallpaper is no longer available: {selected}")
+            else:
+                images = enumerate_wallpapers(self.folder)
+                selected = choose_random_image(images, self.previous)
+                if selected is None:
+                    raise RuntimeError(f"No supported images were found in: {self.folder}")
             create_wallpaper_service().set_wallpaper(selected)
         except Exception as exc:
             log_exception("Could not apply wallpaper", exc)

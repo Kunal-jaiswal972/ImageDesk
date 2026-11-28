@@ -84,8 +84,20 @@ class IntervalTests(unittest.TestCase):
             config = load_config(path)
             self.assertEqual(config.interval_minutes, 10)
             self.assertEqual(config.jpeg_quality, 98)
-            self.assertTrue(config.minimize_to_tray)
+            self.assertFalse(config.minimize_to_tray)
             self.assertEqual(config.output_dir, "kept")
+
+    def test_existing_settings_disable_minimize_to_tray_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "settings.json"
+            path.write_text(
+                '{"settings_schema_version": 1, "minimize_to_tray": true, "close_to_tray": true}',
+                encoding="utf-8",
+            )
+            config = load_config(path)
+            self.assertFalse(config.minimize_to_tray)
+            self.assertTrue(config.close_to_tray)
+            self.assertEqual(config.settings_schema_version, CURRENT_SETTINGS_SCHEMA)
 
     def test_all_new_preferences_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

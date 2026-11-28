@@ -170,13 +170,26 @@ class PageAndMainWindowTests(QtTestCase):
             self.app.processEvents()
 
     def test_tray_show_restores_the_saved_window_state(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory() as temp_dir, \
+                mock.patch("imagedesk.ui.main_window.window.startup.is_startup_enabled", return_value=False):
             window = MainWindow(AppConfig(window_maximized=True, minimize_to_tray=False), Path(temp_dir) / "settings.json")
+            taskbar_controller = mock.Mock()
+            window.taskbar_controller = taskbar_controller
             with mock.patch.object(window, "showMaximized") as show_maximized, \
                     mock.patch.object(window, "showNormal") as show_normal:
                 window.show_window()
             show_maximized.assert_called_once_with()
             show_normal.assert_not_called()
+            taskbar_controller.window_shown.assert_called_once_with(force_restore=True)
+            window.deleteLater()
+            self.app.processEvents()
+
+    def test_settings_exit_button_uses_the_complete_exit_flow(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir, \
+                mock.patch.object(MainWindow, "exit_app") as exit_app:
+            window = MainWindow(AppConfig(), Path(temp_dir) / "settings.json")
+            QTest.mouseClick(window.exit_button, Qt.MouseButton.LeftButton)
+            exit_app.assert_called_once_with()
             window.deleteLater()
             self.app.processEvents()
 
@@ -287,6 +300,15 @@ class PageAndMainWindowTests(QtTestCase):
                 window.changeEvent(QEvent(QEvent.Type.WindowStateChange))
             single_shot.assert_called_once()
             self.assertFalse(window._startup_minimize_pending)
+            window.close()
+
+    def test_regular_minimize_keeps_window_visible_in_taskbar_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            window = MainWindow(AppConfig(), Path(temp_dir) / "settings.json")
+            with mock.patch.object(window, "isMinimized", return_value=True), \
+                    mock.patch("imagedesk.ui.main_window.window.QTimer.singleShot") as single_shot:
+                window.changeEvent(QEvent(QEvent.Type.WindowStateChange))
+            single_shot.assert_not_called()
             window.close()
 
     def test_application_startup_loads_settings_then_window_without_starting_conversion(self) -> None:
@@ -413,6 +435,39 @@ class PageAndMainWindowTests(QtTestCase):
             window = MainWindow(AppConfig(minimize_to_tray=False), Path(temp_dir) / "settings.json")
             QTest.mouseClick(window.start_button, Qt.MouseButton.LeftButton)
             start_rotation.assert_called_once_with()
+            window.close()
+
+    def test_wallpaper_history_previous_and_next_dispatch_existing_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            first = root / "first.jpg"
+            second = root / "second.jpg"
+            third = root / "third.jpg"
+            for path in (first, second, third):
+                path.write_bytes(b"image")
+            window = MainWindow(AppConfig(
+                wallpaper_dir=str(root),
+                minimize_to_tray=False,
+                last_wallpaper=str(second),
+            ), root / "settings.json")
+            window._wallpaper_history = [str(first), str(second), str(third)]
+            window._wallpaper_history_index = 1
+            with mock.patch.object(window, "_start_wallpaper_change") as start:
+                window.previous_wallpaper()
+                start.assert_called_once_with(
+                    silent=False,
+                    requested_path=str(first),
+                    history_mode="previous",
+                    target_history_index=0,
+                )
+            with mock.patch.object(window, "_start_wallpaper_change") as start:
+                window.next_wallpaper()
+                start.assert_called_once_with(
+                    silent=False,
+                    requested_path=str(third),
+                    history_mode="next",
+                    target_history_index=2,
+                )
             window.close()
 
     def test_activity_empty_state_changes_when_records_arrive(self) -> None:

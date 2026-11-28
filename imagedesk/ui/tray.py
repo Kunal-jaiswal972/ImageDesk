@@ -23,6 +23,7 @@ def load_application_icon() -> QIcon:
 
 class SystemTrayController(QObject):
     show_requested = Signal()
+    previous_wallpaper_requested = Signal()
     change_wallpaper_requested = Signal()
     toggle_rotation_requested = Signal()
     exit_requested = Signal()
@@ -32,6 +33,9 @@ class SystemTrayController(QObject):
         super().__init__(parent)
         self.icon: QSystemTrayIcon | None = None
         self.rotation_action: QAction | None = None
+        self.previous_action: QAction | None = None
+        self.next_action: QAction | None = None
+        self.menu: QMenu | None = None
 
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
@@ -43,21 +47,32 @@ class SystemTrayController(QObject):
         self.icon.setIcon(icon)
         self.icon.setToolTip("ImageDesk — wallpaper rotation")
         menu = QMenu(parent)
-        show_action = QAction("Show ImageDesk", parent)
-        show_action.triggered.connect(lambda _checked=False: self.show_requested.emit())
-        change_action = QAction("Change wallpaper now", parent)
-        change_action.triggered.connect(
-            lambda _checked=False: self.change_wallpaper_requested.emit()
+        self.menu = menu
+        title_action = QAction("ImageDesk", parent)
+        title_action.setEnabled(False)
+        menu.addAction(title_action)
+        menu.addSeparator()
+        self.previous_action = QAction("Previous wallpaper", parent)
+        self.previous_action.triggered.connect(
+            lambda _checked=False: self.previous_wallpaper_requested.emit()
         )
-        self.rotation_action = QAction("Pause rotation", parent)
+        self.rotation_action = QAction("Pause wallpaper rotation", parent)
         self.rotation_action.triggered.connect(
             lambda _checked=False: self.toggle_rotation_requested.emit()
         )
+        self.next_action = QAction("Next wallpaper", parent)
+        self.next_action.triggered.connect(
+            lambda _checked=False: self.change_wallpaper_requested.emit()
+        )
+        menu.addAction(self.previous_action)
+        menu.addAction(self.rotation_action)
+        menu.addAction(self.next_action)
+        menu.addSeparator()
+        show_action = QAction("Show ImageDesk", parent)
+        show_action.triggered.connect(lambda _checked=False: self.show_requested.emit())
         exit_action = QAction("Exit", parent)
         exit_action.triggered.connect(lambda _checked=False: self.exit_requested.emit())
         menu.addAction(show_action)
-        menu.addAction(change_action)
-        menu.addAction(self.rotation_action)
         menu.addSeparator()
         menu.addAction(exit_action)
         self.icon.setContextMenu(menu)

@@ -237,6 +237,8 @@ class SettingsMixin:
             return
         self.timer.stop()
         self.rotation_paused = False
+        self._wallpaper_history = []
+        self._wallpaper_history_index = -1
         self._loading_widgets = True
         self._load_widgets_from_config()
         self._loading_widgets = False
