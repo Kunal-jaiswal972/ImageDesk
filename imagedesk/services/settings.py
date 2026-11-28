@@ -19,7 +19,7 @@ _STRING_FIELDS = (
 _BOOL_FIELDS = (
     "rotation_enabled", "rotation_paused", "start_immediately",
     "start_rotation_after_conversion", "minimize_to_tray", "close_to_tray",
-    "show_tray_icon", "start_minimized", "remember_window_geometry",
+    "show_tray_icon", "start_minimized", "auto_start_on_login", "remember_window_geometry",
     "resume_wallpaper_rotation", "notify_conversion_finished",
     "notify_conversion_failed", "notify_wallpaper_failed", "window_maximized",
 )

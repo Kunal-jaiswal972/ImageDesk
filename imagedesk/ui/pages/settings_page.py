@@ -36,27 +36,31 @@ class SettingsPage(QWidget):
         self.minimize_to_tray_checkbox = self._check("Minimize to system tray", "Keep ImageDesk available from the tray when minimized.")
         self.close_to_tray_checkbox = self._check("Close to system tray", "Keep ImageDesk running after its window closes.")
         self.show_tray_icon_checkbox = self._check("Show system tray icon", "Show the tray icon and its menu when supported.")
-        self.start_minimized_checkbox = self._check("Start minimized", "Open the window minimized when ImageDesk is launched.")
         self.remember_geometry_checkbox = self._check("Remember window size and position", "Restore the last window geometry on the next launch.")
         for checkbox in (
             self.minimize_to_tray_checkbox, self.close_to_tray_checkbox,
-            self.show_tray_icon_checkbox, self.start_minimized_checkbox,
+            self.show_tray_icon_checkbox,
             self.remember_geometry_checkbox,
         ):
             self.app_settings.addWidget(self._preference_row(checkbox))
         columns.addWidget(self.app_settings, 0, 0, Qt.AlignmentFlag.AlignTop)
 
         self.startup_group = SectionCard("Startup behaviour")
-        self.launch_startup_status = QLabel("Available after operating system startup integration")
+        self.launch_startup_checkbox = self._check(
+            "Launch ImageDesk when the operating system starts",
+            "Register ImageDesk to launch for this user when they sign in.",
+        )
+        self.launch_startup_status = QLabel("Checking startup registration…")
         self.launch_startup_status.setProperty("secondary", True)
-        self.launch_startup_status.setEnabled(False)
-        self.start_minimized_startup_status = QLabel("Available after operating system startup integration")
-        self.start_minimized_startup_status.setProperty("secondary", True)
-        self.start_minimized_startup_status.setEnabled(False)
+        self.start_minimized_checkbox = self._check(
+            "Start minimized to the system tray",
+            "Hide the window for OS startup launches. The tray icon must be enabled; manual launches open normally.",
+        )
         self.resume_rotation_checkbox = self._check("Automatically resume wallpaper rotation", "Resume rotation after ImageDesk is launched again.")
-        self.startup_group.addWidget(self._info_row("Launch ImageDesk when the operating system starts", self.launch_startup_status))
+        self.startup_group.addWidget(self._preference_row(self.launch_startup_checkbox))
+        self.startup_group.addWidget(self.launch_startup_status)
+        self.startup_group.addWidget(self._preference_row(self.start_minimized_checkbox))
         self.startup_group.addWidget(self._preference_row(self.resume_rotation_checkbox))
-        self.startup_group.addWidget(self._info_row("Start minimized when launched automatically", self.start_minimized_startup_status))
         columns.addWidget(self.startup_group, 1, 0, Qt.AlignmentFlag.AlignTop)
 
         self.notifications_group = SectionCard("Notifications")

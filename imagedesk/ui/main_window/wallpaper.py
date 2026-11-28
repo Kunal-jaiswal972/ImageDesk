@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QMessageBox, QSystemTrayIcon
 
+from imagedesk.core.wallpaper.selector import enumerate_wallpapers
 from imagedesk.core.wallpaper.scheduler import interval_milliseconds
 from imagedesk.ui.workers.qt_workers import WallpaperWorker
 
@@ -13,31 +14,37 @@ class WallpaperMixin:
     def _restore_rotation(self) -> None:
         if not self.config.rotation_enabled:
             return
-        if not self.config.resume_wallpaper_rotation:
-            self.rotation_paused = True
-            self.rotation_status.setText("Automatic wallpaper rotation resume is disabled.")
-            self._update_rotation_controls()
-            return
-        if not Path(self.config.effective_wallpaper_dir).is_dir():
-            self.rotation_status.setText(
-                "Rotation is enabled but the wallpaper folder is unavailable. Choose a valid folder and press Start."
-            )
-            self.config.rotation_enabled = False
-            self.config.rotation_paused = False
-            self._save_widget_settings()
-            self._update_rotation_controls()
-            return
         self.rotation_paused = self.config.rotation_paused
-        if not self.rotation_paused:
-            self.timer.start(interval_milliseconds(self.config.interval_minutes))
-            self.rotation_due_at = datetime.now().astimezone().timestamp() + self.config.interval_minutes * 60
-            if self.config.start_immediately:
-                self.change_wallpaper_now(silent=True, automatic=True)
-            self.rotation_status.setText(
-                f"Rotation restored. Next change in {self.config.interval_minutes} minute(s)."
-            )
-        else:
+        if self.rotation_paused:
             self.rotation_status.setText("Wallpaper rotation was paused and remains paused.")
+            self._update_rotation_controls()
+            return
+        folder = Path(self.config.effective_wallpaper_dir).expanduser()
+        if not folder.is_dir():
+            self.rotation_status.setText(
+                "Rotation is enabled but the wallpaper folder is unavailable. Choose a valid folder and press Resume."
+            )
+            self._update_rotation_controls()
+            return
+        if not enumerate_wallpapers(folder):
+            self.rotation_status.setText(
+                f"Rotation is enabled but no supported wallpapers were found in {folder}. Add images and press Resume."
+            )
+            self._update_rotation_controls()
+            return
+        if not self.config.resume_wallpaper_rotation:
+            self.rotation_status.setText(
+                "Automatic wallpaper rotation resume is disabled. Press Resume to start it manually."
+            )
+            self._update_rotation_controls()
+            return
+        self.timer.start(interval_milliseconds(self.config.interval_minutes))
+        self.rotation_due_at = datetime.now().astimezone().timestamp() + self.config.interval_minutes * 60
+        if self.config.start_immediately:
+            self.change_wallpaper_now(silent=True, automatic=True)
+        self.rotation_status.setText(
+            f"Rotation restored. Next change in {self.config.interval_minutes} minute(s)."
+        )
         self._update_rotation_controls()
 
     def _resolved_wallpaper_folder(self) -> str:
@@ -46,7 +53,6 @@ class WallpaperMixin:
     def _save_rotation_settings(self) -> None:
         self.config.interval_minutes = self.interval_spin.value()
         self.config.start_immediately = bool(self.start_mode_combo.currentData())
-        self.config.rotation_enabled = self.timer.isActive() or self.rotation_paused
         self.config.rotation_paused = self.rotation_paused
         self._save_widget_settings()
 
@@ -78,7 +84,15 @@ class WallpaperMixin:
         self._save_rotation_settings()
 
     def resume_rotation(self) -> None:
-        if not self.config.rotation_enabled or not self.rotation_paused:
+        if not self.config.rotation_enabled or self.timer.isActive():
+            return
+        folder = Path(self._resolved_wallpaper_folder()).expanduser()
+        if not folder.is_dir() or not enumerate_wallpapers(folder):
+            QMessageBox.warning(
+                self,
+                "Wallpaper folder unavailable",
+                f"Choose a folder containing supported wallpaper images:\n{folder}",
+            )
             return
         self.rotation_paused = False
         self.timer.start(interval_milliseconds(self.interval_spin.value()))
@@ -180,15 +194,15 @@ class WallpaperMixin:
         self.app_status.setText(f"Wallpaper changed to {Path(path).name}")
 
     def _update_rotation_controls(self) -> None:
-        running = self.config.rotation_enabled and not self.rotation_paused
+        running = self.timer.isActive() and not self.rotation_paused
         enabled = self.config.rotation_enabled
         self.start_button.setEnabled(not enabled)
         self.pause_button.setEnabled(running)
-        self.resume_button.setEnabled(enabled and self.rotation_paused)
+        self.resume_button.setEnabled(enabled and not self.timer.isActive())
         self.stop_button.setEnabled(enabled)
         if self.tray_controller.rotation_action:
             self.tray_controller.rotation_action.setText(
-                "Resume rotation" if self.rotation_paused else "Pause rotation"
+                "Resume rotation" if self.rotation_paused or (enabled and not self.timer.isActive()) else "Pause rotation"
             )
             self.tray_controller.rotation_action.setEnabled(enabled)
         self._refresh_next_change()
@@ -206,6 +220,8 @@ class WallpaperMixin:
             text = "Next change: —"
         elif self.rotation_paused:
             text = "Next change: paused"
+        elif not self.timer.isActive():
+            text = "Next change: rotation is not running"
         elif self.rotation_due_at is None:
             text = f"Next change: in {self.interval_spin.value()} minute(s)"
         else:

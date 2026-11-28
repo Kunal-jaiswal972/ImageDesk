@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from imagedesk.core.models.settings import AppConfig
+from imagedesk.services import startup
 from imagedesk.ui.main_window.activity import ActivityMixin
 from imagedesk.ui.main_window.conversion import (
     ConversionResultsMixin,
@@ -68,6 +69,10 @@ class MainWindow(
         self.pending_conversion: dict[str, object] | None = None
         self.rotation_paused = False
         self.rotation_due_at = None
+        app = QApplication.instance()
+        self._startup_minimize_pending = bool(
+            app and app.property("automaticLaunch") and config.start_minimized
+        )
         self._wallpaper_failure_notified = False
         self._wallpaper_change_automatic = False
         self.exit_requested = False
@@ -87,6 +92,7 @@ class MainWindow(
         self._loading_widgets = True
         self._load_widgets_from_config()
         self._loading_widgets = False
+        self._refresh_startup_registration()
         self.magick_edit.textChanged.connect(self._queue_magick_check)
         self.interval_spin.valueChanged.connect(self._on_interval_changed)
         self._update_rotation_controls()
@@ -162,6 +168,8 @@ class MainWindow(
             "close_to_tray_checkbox": (self.settings_page, "close_to_tray_checkbox"),
             "show_tray_icon_checkbox": (self.settings_page, "show_tray_icon_checkbox"),
             "start_minimized_checkbox": (self.settings_page, "start_minimized_checkbox"),
+            "launch_startup_checkbox": (self.settings_page, "launch_startup_checkbox"),
+            "launch_startup_status": (self.settings_page, "launch_startup_status"),
             "remember_geometry_checkbox": (self.settings_page, "remember_geometry_checkbox"),
             "resume_rotation_checkbox": (self.settings_page, "resume_rotation_checkbox"),
             "notify_conversion_finished_checkbox": (self.settings_page, "notify_conversion_finished_checkbox"),
@@ -221,6 +229,7 @@ class MainWindow(
         self.settings_folder_button.clicked.connect(self._open_settings_folder)
         self.logs_folder_button.clicked.connect(self._open_logs_folder)
         self.reset_preferences_button.clicked.connect(self._reset_preferences)
+        self.launch_startup_checkbox.toggled.connect(self._on_startup_setting_changed)
         for checkbox in (
             self.minimize_to_tray_checkbox, self.close_to_tray_checkbox,
             self.show_tray_icon_checkbox, self.start_minimized_checkbox,
@@ -351,8 +360,56 @@ class MainWindow(
             self.tray.setVisible(self.show_tray_icon_checkbox.isChecked())
         self._save_widget_settings()
 
+    def _refresh_startup_registration(self, reconcile: bool = True) -> None:
+        try:
+            enabled = startup.is_startup_enabled()
+            if enabled and reconcile:
+                startup.enable_startup()
+            entry = startup.startup_entry_path()
+            location = (
+                f"HKCU\\{startup.WINDOWS_RUN_KEY}\\{startup.WINDOWS_VALUE_NAME}"
+                if entry is None else str(entry)
+            )
+            old_value = self.config.auto_start_on_login
+            self.launch_startup_checkbox.setChecked(enabled)
+            self.config.auto_start_on_login = enabled
+            self.launch_startup_status.setText(f"{'Enabled' if enabled else 'Disabled'} - {location}")
+            if old_value != enabled:
+                self._save_widget_settings()
+        except startup.StartupRegistrationError as exc:
+            self.launch_startup_checkbox.setEnabled(startup.is_startup_supported())
+            self.launch_startup_status.setText(str(exc))
+
+    def _on_startup_setting_changed(self, enabled: bool) -> None:
+        if getattr(self, "_loading_widgets", False):
+            return
+        previous = self.config.auto_start_on_login
+        try:
+            if enabled:
+                startup.enable_startup()
+            else:
+                startup.disable_startup()
+            self.config.auto_start_on_login = enabled
+            self._save_widget_settings()
+            self._refresh_startup_registration(reconcile=False)
+        except startup.StartupRegistrationError as exc:
+            try:
+                actual = startup.is_startup_enabled()
+                self.launch_startup_checkbox.blockSignals(True)
+                self.launch_startup_checkbox.setChecked(actual)
+                self.launch_startup_checkbox.blockSignals(False)
+            except startup.StartupRegistrationError:
+                self.launch_startup_checkbox.blockSignals(True)
+                self.launch_startup_checkbox.setChecked(previous)
+                self.launch_startup_checkbox.blockSignals(False)
+                self.launch_startup_checkbox.setEnabled(startup.is_startup_supported())
+            self.launch_startup_status.setText(f"Could not update startup registration: {exc}")
+            self.app_status.setText(f"Could not update startup registration: {exc}")
+
     def changeEvent(self, event) -> None:  # noqa: N802 - Qt API name
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange and self.isMinimized():
-            if self.minimize_to_tray_checkbox.isChecked() and self.tray and self.tray.isVisible():
+            should_hide_to_tray = self._startup_minimize_pending or self.minimize_to_tray_checkbox.isChecked()
+            self._startup_minimize_pending = False
+            if should_hide_to_tray and self.tray and self.tray.isVisible():
                 QTimer.singleShot(0, self.hide)

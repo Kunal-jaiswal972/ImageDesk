@@ -3,10 +3,13 @@ from tests.qt_test_case import QtTestCase
 import tempfile
 from pathlib import Path
 from unittest import mock
-from PySide6.QtCore import QRect, Qt
+from PySide6.QtCore import QEvent, QRect, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 from imagedesk.core.models.settings import AppConfig
+from imagedesk import application as application_module
+from imagedesk.application import is_automatic_launch, show_initial_window
+from imagedesk.services.startup import StartupRegistrationError
 from imagedesk.services.settings import load_config
 from imagedesk.ui.main_window import MainWindow
 from imagedesk.ui.pages.activity_page import ActivityPage
@@ -192,7 +195,8 @@ class PageAndMainWindowTests(QtTestCase):
         )
         self.assertFalse(pages[2].startup_group.isHidden())
         self.assertFalse(pages[2].notifications_group.isHidden())
-        self.assertFalse(pages[2].launch_startup_status.isEnabled())
+        self.assertTrue(pages[2].launch_startup_checkbox.isEnabled())
+        self.assertIn("Checking", pages[2].launch_startup_status.text())
 
     def test_application_preferences_save_immediately_and_reset(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -210,6 +214,183 @@ class PageAndMainWindowTests(QtTestCase):
             self.assertFalse(reset.notify_conversion_finished)
             window.deleteLater()
             self.app.processEvents()
+
+    def test_startup_checkbox_manages_registration_and_persists_state(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir, \
+                mock.patch("imagedesk.ui.main_window.window.startup.is_startup_enabled", side_effect=[False, True, False]), \
+                mock.patch("imagedesk.ui.main_window.window.startup.startup_entry_path", return_value=Path(temp_dir) / "imagedesk.desktop"), \
+                mock.patch("imagedesk.ui.main_window.window.startup.enable_startup") as enable, \
+                mock.patch("imagedesk.ui.main_window.window.startup.disable_startup") as disable:
+            path = Path(temp_dir) / "settings.json"
+            window = MainWindow(AppConfig(), path)
+            window.launch_startup_checkbox.setChecked(True)
+            enable.assert_called_once_with()
+            self.assertTrue(load_config(path).auto_start_on_login)
+            self.assertIn("Enabled", window.launch_startup_status.text())
+            window.launch_startup_checkbox.setChecked(False)
+            disable.assert_called_once_with()
+            self.assertFalse(load_config(path).auto_start_on_login)
+            window.close()
+
+    def test_startup_registration_failure_reverts_checkbox_and_reports_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir, \
+                mock.patch("imagedesk.ui.main_window.window.startup.is_startup_enabled", return_value=False), \
+                mock.patch("imagedesk.ui.main_window.window.startup.startup_entry_path", return_value=Path(temp_dir) / "imagedesk.desktop"), \
+                mock.patch("imagedesk.ui.main_window.window.startup.enable_startup", side_effect=StartupRegistrationError("access denied")):
+            window = MainWindow(AppConfig(), Path(temp_dir) / "settings.json")
+            window.launch_startup_checkbox.setChecked(True)
+            self.assertFalse(window.launch_startup_checkbox.isChecked())
+            self.assertIn("access denied", window.launch_startup_status.text())
+            window.close()
+
+    def test_automatic_and_manual_launch_arguments_are_distinguished(self) -> None:
+        self.assertFalse(is_automatic_launch(["imagedesk"]))
+        self.assertTrue(is_automatic_launch(["imagedesk", "--autostart"]))
+
+    def test_start_minimized_only_applies_to_automatic_launches(self) -> None:
+        class WindowStub:
+            def __init__(self) -> None:
+                self.calls: list[str] = []
+
+            def show(self) -> None:
+                self.calls.append("show")
+
+            def showMinimized(self) -> None:
+                self.calls.append("showMinimized")
+
+            def showMaximized(self) -> None:
+                self.calls.append("showMaximized")
+
+        config = AppConfig(start_minimized=True)
+        manual = WindowStub()
+        automatic = WindowStub()
+        show_initial_window(manual, config, False)
+        show_initial_window(automatic, config, True)
+        self.assertEqual(manual.calls, ["show"])
+        self.assertEqual(automatic.calls, ["showMinimized"])
+
+    def test_startup_minimized_window_hides_to_tray_independent_of_regular_minimize_setting(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            self.app.setProperty("automaticLaunch", True)
+            try:
+                window = MainWindow(
+                    AppConfig(start_minimized=True, minimize_to_tray=False),
+                    Path(temp_dir) / "settings.json",
+                )
+            finally:
+                self.app.setProperty("automaticLaunch", False)
+            tray = mock.Mock()
+            tray.isVisible.return_value = True
+            window.tray = tray
+            with mock.patch.object(window, "isMinimized", return_value=True), \
+                    mock.patch("imagedesk.ui.main_window.window.QTimer.singleShot") as single_shot:
+                window.changeEvent(QEvent(QEvent.Type.WindowStateChange))
+            single_shot.assert_called_once()
+            self.assertFalse(window._startup_minimize_pending)
+            window.close()
+
+    def test_application_startup_loads_settings_then_window_without_starting_conversion(self) -> None:
+        events: list[str] = []
+
+        class AppStub:
+            def __init__(self, argv) -> None:
+                self.argv = argv
+
+            def setProperty(self, _name, _value) -> None:
+                pass
+
+            def setApplicationName(self, _name) -> None:
+                pass
+
+            def setOrganizationName(self, _name) -> None:
+                pass
+
+            def setQuitOnLastWindowClosed(self, _value) -> None:
+                pass
+
+            def setWindowIcon(self, _icon) -> None:
+                pass
+
+            def exec(self) -> int:
+                events.append("exec")
+                return 0
+
+        class WindowStub:
+            def show(self) -> None:
+                events.append("show")
+
+            def showMinimized(self) -> None:
+                events.append("showMinimized")
+
+            def showMaximized(self) -> None:
+                events.append("showMaximized")
+
+            def deleteLater(self) -> None:
+                events.append("deleteLater")
+
+            def start_conversion(self) -> None:
+                events.append("conversion")
+
+        window = WindowStub()
+        with tempfile.TemporaryDirectory() as temp_dir, \
+                mock.patch.object(application_module, "QApplication", AppStub), \
+                mock.patch.object(application_module, "MainWindow", side_effect=lambda *_args: (events.append("window"), window)[1]), \
+                mock.patch.object(application_module, "config_file_path", return_value=Path(temp_dir) / "settings.json"), \
+                mock.patch.object(application_module, "load_config", side_effect=lambda _path: (events.append("settings"), AppConfig(start_minimized=True))[1]), \
+                mock.patch.object(application_module, "apply_theme"), \
+                mock.patch.object(application_module, "load_application_icon", return_value=None), \
+                mock.patch.object(application_module.QCoreApplication, "sendPostedEvents"):
+            self.assertEqual(application_module.main(["ImageDesk.exe", "--autostart"]), 0)
+        self.assertEqual(events[:4], ["settings", "window", "showMinimized", "exec"])
+        self.assertNotIn("conversion", events)
+
+    def test_rotation_recovery_respects_paused_stopped_preference_and_empty_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            folder = root / "wallpapers"
+            folder.mkdir()
+            image = folder / "wallpaper.jpg"
+            image.write_bytes(b"fake image")
+            config = AppConfig(
+                wallpaper_dir=str(folder), rotation_enabled=True,
+                resume_wallpaper_rotation=True, start_immediately=False,
+            )
+            window = MainWindow(config, root / "settings.json")
+            window._restore_rotation()
+            self.assertTrue(window.timer.isActive())
+            window.pause_rotation()
+            self.assertTrue(load_config(root / "settings.json").rotation_paused)
+            window._restore_rotation()
+            self.assertFalse(window.timer.isActive())
+            self.assertTrue(window.rotation_paused)
+            window.resume_rotation()
+            self.assertTrue(window.timer.isActive())
+            window.stop_rotation()
+            self.assertFalse(load_config(root / "settings.json").rotation_enabled)
+            window.config.rotation_enabled = True
+
+            window.config.resume_wallpaper_rotation = False
+            window._restore_rotation()
+            self.assertFalse(window.timer.isActive())
+            self.assertFalse(window.rotation_paused)
+            self.assertTrue(window.config.rotation_enabled)
+
+            window.config.resume_wallpaper_rotation = True
+            image.unlink()
+            window._restore_rotation()
+            self.assertFalse(window.timer.isActive())
+            self.assertTrue(window.config.rotation_enabled)
+            self.assertIn("no supported wallpapers", window.rotation_status.label.text())
+
+            window.config.wallpaper_dir = str(root / "missing")
+            window._restore_rotation()
+            self.assertFalse(window.timer.isActive())
+            self.assertIn("folder is unavailable", window.rotation_status.label.text())
+
+            window.config.rotation_enabled = False
+            window._restore_rotation()
+            self.assertFalse(window.timer.isActive())
+            window.close()
 
     def test_main_window_connects_worker_progress_to_extracted_panel(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

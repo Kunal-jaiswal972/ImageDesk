@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 class LifecycleMixin:
     def _tray_toggle_rotation(self) -> None:
-        if self.rotation_paused:
+        if self.rotation_paused or (self.config.rotation_enabled and not self.timer.isActive()):
             self.resume_rotation()
         elif self.config.rotation_enabled:
             self.pause_rotation()

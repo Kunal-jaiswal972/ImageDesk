@@ -6,6 +6,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import QColorDialog, QFileDialog, QLineEdit, QMessageBox
 
+from imagedesk.services import startup
 from imagedesk.services.imagemagick import find_magick
 from imagedesk.services.settings import reset_config, save_config
 from imagedesk.ui.workers.qt_workers import ImageMagickCheckWorker
@@ -30,6 +31,7 @@ class SettingsMixin:
         self.close_to_tray_checkbox.setChecked(self.config.close_to_tray)
         self.show_tray_icon_checkbox.setChecked(self.config.show_tray_icon)
         self.start_minimized_checkbox.setChecked(self.config.start_minimized)
+        self.launch_startup_checkbox.setChecked(self.config.auto_start_on_login)
         self.remember_geometry_checkbox.setChecked(self.config.remember_window_geometry)
         self.resume_rotation_checkbox.setChecked(self.config.resume_wallpaper_rotation)
         self.notify_conversion_finished_checkbox.setChecked(self.config.notify_conversion_finished)
@@ -54,6 +56,7 @@ class SettingsMixin:
         self.config.close_to_tray = self.close_to_tray_checkbox.isChecked()
         self.config.show_tray_icon = self.show_tray_icon_checkbox.isChecked()
         self.config.start_minimized = self.start_minimized_checkbox.isChecked()
+        self.config.auto_start_on_login = self.launch_startup_checkbox.isChecked()
         self.config.remember_window_geometry = self.remember_geometry_checkbox.isChecked()
         self.config.resume_wallpaper_rotation = self.resume_rotation_checkbox.isChecked()
         self.config.notify_conversion_finished = self.notify_conversion_finished_checkbox.isChecked()
@@ -170,6 +173,12 @@ class SettingsMixin:
         )
         if answer != QMessageBox.StandardButton.Reset:
             return
+        if self.launch_startup_checkbox.isChecked():
+            try:
+                startup.disable_startup()
+            except startup.StartupRegistrationError as exc:
+                self.app_status.setText(f"Could not disable automatic startup before reset: {exc}")
+                return
         try:
             self.config = reset_config(self.config_path)
         except OSError as exc:
@@ -180,6 +189,7 @@ class SettingsMixin:
         self._loading_widgets = True
         self._load_widgets_from_config()
         self._loading_widgets = False
+        self._refresh_startup_registration()
         self._restore_window_geometry()
         if self.tray:
             self.tray.setVisible(self.config.show_tray_icon)

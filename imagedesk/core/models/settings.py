@@ -23,6 +23,7 @@ class AppConfig:
     close_to_tray: bool = True
     show_tray_icon: bool = True
     start_minimized: bool = False
+    auto_start_on_login: bool = False
     remember_window_geometry: bool = True
     resume_wallpaper_rotation: bool = True
     notify_conversion_finished: bool = False

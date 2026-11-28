@@ -99,6 +99,15 @@ class IntervalTests(unittest.TestCase):
             save_config(original, path)
             self.assertEqual(load_config(path), original)
 
+    def test_startup_preference_round_trip_and_invalid_value_default(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "settings.json"
+            original = AppConfig(auto_start_on_login=True, start_minimized=True, resume_wallpaper_rotation=False)
+            save_config(original, path)
+            self.assertEqual(load_config(path), original)
+            path.write_text('{"auto_start_on_login": "yes"}', encoding="utf-8")
+            self.assertFalse(load_config(path).auto_start_on_login)
+
     def test_reset_writes_defaults(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "settings.json"
